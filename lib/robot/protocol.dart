@@ -1,0 +1,161 @@
+/// Wire protocol between the app and the R3 robot.
+///
+/// Every message is one ASCII line terminated by '\n'.
+///
+/// App -> robot:
+///   MOVE:F | MOVE:B | MOVE:L | MOVE:R | MOVE:S   drive / stop
+///   SPD:<10-100>                                 speed percent
+///   LIGHT:1 | LIGHT:0
+///   HORN:1  | HORN:0                             held while pressed
+///   MODE:MANUAL | MODE:AUTO
+///   TEST                                         run sensor self-test
+///   ESTOP | RESET                                latch / clear emergency stop
+///   PING                                         heartbeat when idle
+///
+/// While connected the app sends a MOVE or PING every 150 ms. The robot must
+/// stop its motors if it hears nothing for 500 ms (deadman).
+///
+/// Robot -> app:
+///   TEL:BAT=91;FRONT=42;REAR=61;IRL=0;IRR=0;TILT=3;TEMP=34
+///   TEST:PASS  |  TEST:FAIL:<reason>
+library;
+
+import 'dart:convert';
+
+enum Direction {
+  forward('F', 'FWD'),
+  backward('B', 'BACK'),
+  left('L', 'LEFT'),
+  right('R', 'RIGHT');
+
+  const Direction(this.code, this.label);
+  final String code;
+  final String label;
+}
+
+abstract final class Cmd {
+  static String move(Direction? d) => 'MOVE:${d?.code ?? 'S'}';
+  static String speed(int percent) => 'SPD:$percent';
+  static String light(bool on) => 'LIGHT:${on ? 1 : 0}';
+  static String horn(bool on) => 'HORN:${on ? 1 : 0}';
+  static String mode({required bool manual}) =>
+      'MODE:${manual ? 'MANUAL' : 'AUTO'}';
+  static const test = 'TEST';
+  static const estop = 'ESTOP';
+  static const reset = 'RESET';
+  static const ping = 'PING';
+}
+
+sealed class RobotMessage {
+  const RobotMessage();
+}
+
+class TelemetryMessage extends RobotMessage {
+  const TelemetryMessage(this.fields);
+  final Map<String, String> fields;
+}
+
+class TestResultMessage extends RobotMessage {
+  const TestResultMessage({required this.passed, this.detail = ''});
+  final bool passed;
+  final String detail;
+}
+
+class UnknownMessage extends RobotMessage {
+  const UnknownMessage(this.line);
+  final String line;
+}
+
+RobotMessage parseLine(String raw) {
+  final line = raw.trim();
+  final upper = line.toUpperCase();
+  if (upper.startsWith('TEL:')) {
+    final fields = <String, String>{};
+    for (final part in line.substring(4).split(';')) {
+      final i = part.indexOf('=');
+      if (i <= 0) continue;
+      fields[part.substring(0, i).trim().toUpperCase()] =
+          part.substring(i + 1).trim();
+    }
+    return TelemetryMessage(fields);
+  }
+  if (upper.startsWith('TEST:')) {
+    final rest = line.substring(5);
+    final colon = rest.indexOf(':');
+    return TestResultMessage(
+      passed: rest.toUpperCase().startsWith('PASS'),
+      detail: colon >= 0 ? rest.substring(colon + 1).trim() : '',
+    );
+  }
+  return UnknownMessage(line);
+}
+
+/// Latest known sensor values. Null means "never reported".
+class Telemetry {
+  const Telemetry({
+    this.battery,
+    this.frontCm,
+    this.rearCm,
+    this.irLeftBlocked,
+    this.irRightBlocked,
+    this.tiltDeg,
+    this.tempC,
+  });
+
+  static const empty = Telemetry();
+
+  final int? battery;
+  final int? frontCm;
+  final int? rearCm;
+  final bool? irLeftBlocked;
+  final bool? irRightBlocked;
+  final int? tiltDeg;
+  final int? tempC;
+
+  /// Returns a copy updated with the keys present in [f]; others are kept.
+  Telemetry merge(Map<String, String> f) {
+    int? i(String k, int? old) {
+      final v = f[k];
+      if (v == null) return old;
+      return double.tryParse(v)?.round() ?? old;
+    }
+
+    bool? b(String k, bool? old) {
+      final v = f[k];
+      if (v == null) return old;
+      return v == '1' || v.toUpperCase() == 'TRUE';
+    }
+
+    return Telemetry(
+      battery: i('BAT', battery),
+      frontCm: i('FRONT', frontCm),
+      rearCm: i('REAR', rearCm),
+      irLeftBlocked: b('IRL', irLeftBlocked),
+      irRightBlocked: b('IRR', irRightBlocked),
+      tiltDeg: i('TILT', tiltDeg),
+      tempC: i('TEMP', tempC),
+    );
+  }
+}
+
+/// Reassembles '\n'-terminated lines from BLE notifications, which may split
+/// a line across packets (HM-10 sends 20 bytes at a time).
+class LineAssembler {
+  LineAssembler(this.onLine);
+
+  final void Function(String line) onLine;
+  String _pending = '';
+
+  void add(List<int> bytes) {
+    _pending += utf8.decode(bytes, allowMalformed: true);
+    var idx = _pending.indexOf('\n');
+    while (idx >= 0) {
+      final line = _pending.substring(0, idx).replaceAll('\r', '').trim();
+      if (line.isNotEmpty) onLine(line);
+      _pending = _pending.substring(idx + 1);
+      idx = _pending.indexOf('\n');
+    }
+    // Guard against a robot that never sends newlines.
+    if (_pending.length > 512) _pending = '';
+  }
+}
