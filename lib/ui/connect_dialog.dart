@@ -1,6 +1,6 @@
 import 'dart:async';
-import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
@@ -67,7 +67,8 @@ class _ConnectDialogState extends State<ConnectDialog> {
       if (!mounted) return;
       final wasOn = _adapter == BluetoothAdapterState.on;
       setState(() => _adapter = s);
-      if (s == BluetoothAdapterState.on && !wasOn) _scan();
+      // In a browser the device picker may only open from a click.
+      if (s == BluetoothAdapterState.on && !wasOn && !kIsWeb) _scan();
     }));
   }
 
@@ -82,7 +83,11 @@ class _ConnectDialogState extends State<ConnectDialog> {
   Future<void> _scan() async {
     setState(() => _error = null);
     try {
-      await FlutterBluePlus.startScan(timeout: const Duration(seconds: 8));
+      await FlutterBluePlus.startScan(
+        timeout: const Duration(seconds: 8),
+        // Web Bluetooth only grants access to services named up front.
+        webOptionalServices: [RobotUuids.nusService, RobotUuids.hm10Service],
+      );
     } catch (e) {
       if (mounted) setState(() => _error = 'Scan failed: $e');
     }
@@ -164,7 +169,7 @@ class _ConnectDialogState extends State<ConnectDialog> {
                   _adapter != BluetoothAdapterState.unknown)
                 _Note(
                   'Bluetooth is off.',
-                  action: Platform.isAndroid
+                  action: !kIsWeb && defaultTargetPlatform == TargetPlatform.android
                       ? TextButton(
                           onPressed: () => FlutterBluePlus.turnOn(),
                           child: const Text('TURN ON'))
@@ -197,7 +202,9 @@ class _ConnectDialogState extends State<ConnectDialog> {
                         onTap: _connectingId == null ? () => _connect(r) : null,
                       ),
                     if (_supported && _results.isEmpty && !_scanning)
-                      const _Note('No devices found. Power on the robot and tap SCAN.'),
+                      const _Note(kIsWeb
+                          ? 'Tap SCAN and pick the robot in the browser\'s Bluetooth list.'
+                          : 'No devices found. Power on the robot and tap SCAN.'),
                   ],
                 ),
               ),

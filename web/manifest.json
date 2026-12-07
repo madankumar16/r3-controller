@@ -1,12 +1,12 @@
 {
-    "name": "r3_controller",
-    "short_name": "r3_controller",
+    "name": "R3 Controller",
+    "short_name": "R3 Controller",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#000000",
+    "theme_color": "#000000",
+    "description": "Joystick controller for the R3 inspection robot.",
+    "orientation": "landscape",
     "prefer_related_applications": false,
     "icons": [
         {
