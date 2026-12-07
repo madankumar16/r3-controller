@@ -240,6 +240,18 @@ class RobotController extends ChangeNotifier {
     _pushMovement();
   }
 
+  /// Joystick input: the single direction the stick points at, or null when
+  /// it is centred.
+  void steer(Direction? d) {
+    final previous = _held.isEmpty ? null : _held.last;
+    if (previous == d && _held.length <= 1) return;
+    _held
+      ..clear()
+      ..addAll([if (d != null) d]);
+    if (d != null && canDrive) HapticFeedback.selectionClick();
+    _pushMovement();
+  }
+
   // ---- Buttons -------------------------------------------------------------
 
   void speedUp() => _setSpeed(_speed + speedStep);

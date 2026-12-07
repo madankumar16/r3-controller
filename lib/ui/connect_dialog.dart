@@ -133,11 +133,11 @@ class _ConnectDialogState extends State<ConnectDialog> {
         fontWeight: FontWeight.w800, letterSpacing: 2, fontSize: 16);
     final size = MediaQuery.sizeOf(context);
     return Dialog(
-      backgroundColor: const Color(0xFF141414),
+      backgroundColor: Colors.white,
       insetPadding: const EdgeInsets.all(16),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: R3Colors.panelLine),
+        side: const BorderSide(color: R3Colors.border),
       ),
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: 560, maxHeight: size.height * 0.9),
@@ -208,7 +208,7 @@ class _ConnectDialogState extends State<ConnectDialog> {
                   ],
                 ),
               ),
-              const Divider(color: R3Colors.panelLine),
+              const Divider(color: R3Colors.border),
               ListTile(
                 dense: true,
                 leading: const Icon(Icons.smart_toy_outlined),

@@ -5,14 +5,14 @@ import 'package:flutter/material.dart';
 import '../robot/robot_link.dart';
 import '../theme.dart';
 
-/// The dark gradient tile every control in the design sits on.
+/// Soft white card that every control sits on.
 class R3Surface extends StatelessWidget {
   const R3Surface({
     super.key,
     required this.child,
     this.pressed = false,
     this.enabled = true,
-    this.radius = 22,
+    this.radius = 18,
     this.borderColor,
     this.borderWidth = 1.2,
     this.fill,
@@ -29,25 +29,27 @@ class R3Surface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final f = fill;
-    final colors = f != null
-        ? [f, Color.lerp(f, Colors.black, pressed ? 0.45 : 0.25)!]
-        : pressed
-            ? const [R3Colors.buttonPressedTop, R3Colors.buttonPressedBottom]
-            : const [R3Colors.buttonTop, R3Colors.buttonBottom];
+    final bg = f != null
+        ? (pressed ? Color.lerp(f, Colors.black, 0.18)! : f)
+        : (pressed ? R3Colors.surfacePressed : R3Colors.surface);
     return AnimatedOpacity(
-      opacity: enabled ? 1 : 0.35,
+      opacity: enabled ? 1 : 0.4,
       duration: const Duration(milliseconds: 120),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 70),
+        duration: const Duration(milliseconds: 80),
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: colors,
-          ),
+          color: bg,
           borderRadius: BorderRadius.circular(radius),
           border: Border.all(
-              color: borderColor ?? R3Colors.buttonBorder, width: borderWidth),
+              color: borderColor ?? R3Colors.border, width: borderWidth),
+          boxShadow: pressed || !enabled
+              ? const []
+              : const [
+                  BoxShadow(
+                      color: R3Colors.shadow,
+                      blurRadius: 12,
+                      offset: Offset(0, 4)),
+                ],
         ),
         child: child,
       ),
@@ -55,104 +57,13 @@ class R3Surface extends StatelessWidget {
   }
 }
 
-/// Press-and-hold drive button (LEFT / RIGHT / UP / DOWN).
-/// Uses raw pointer events so it reacts on touch-down and supports multitouch.
-class HoldPadButton extends StatefulWidget {
-  const HoldPadButton({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.onPress,
-    required this.onRelease,
-    this.enabled = true,
-    this.blocked = false,
-    this.active = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onPress;
-  final VoidCallback onRelease;
-  final bool enabled;
-  final bool blocked;
-  final bool active;
-
-  @override
-  State<HoldPadButton> createState() => _HoldPadButtonState();
-}
-
-class _HoldPadButtonState extends State<HoldPadButton> {
-  int? _pointer;
-
-  void _down(PointerDownEvent e) {
-    if (_pointer != null) return;
-    _pointer = e.pointer;
-    setState(() {});
-    widget.onPress();
-  }
-
-  void _up(PointerEvent e) {
-    if (e.pointer != _pointer) return;
-    _pointer = null;
-    if (mounted) setState(() {});
-    widget.onRelease();
-  }
-
-  @override
-  void dispose() {
-    // Deferred: notifying listeners while the tree is unmounting would throw.
-    if (_pointer != null) Future.microtask(widget.onRelease);
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final color = widget.blocked ? R3Colors.alert : R3Colors.text;
-    return Listener(
-      behavior: HitTestBehavior.opaque,
-      onPointerDown: _down,
-      onPointerUp: _up,
-      onPointerCancel: _up,
-      child: R3Surface(
-        pressed: widget.enabled && (_pointer != null || widget.active),
-        enabled: widget.enabled || widget.blocked,
-        borderColor: widget.blocked ? R3Colors.alert : null,
-        borderWidth: widget.blocked ? 2 : 1.2,
-        child: LayoutBuilder(builder: (context, box) {
-          final s = box.maxWidth < box.maxHeight ? box.maxWidth : box.maxHeight;
-          final labelSize = (box.maxWidth * 0.13).clamp(11.0, 24.0);
-          return Center(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(widget.icon, size: s * 0.36, color: color),
-                  Text(
-                    widget.blocked ? 'BLOCKED' : widget.label,
-                    style: TextStyle(
-                      color: color,
-                      fontSize: labelSize,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: labelSize * 0.18,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        }),
-      ),
-    );
-  }
-}
-
-/// Bottom-row button. Supports tap, fire-on-touch-down, hold (horn) and
+/// Control-panel button. Supports tap, fire-on-touch-down, hold (horn) and
 /// hold-to-confirm (E-STOP reset).
 class R3TapButton extends StatefulWidget {
   const R3TapButton({
     super.key,
     required this.label,
+    this.icon,
     this.onTap,
     this.fireOnDown = false,
     this.onHoldStart,
@@ -161,11 +72,11 @@ class R3TapButton extends StatefulWidget {
     this.confirmAfter = const Duration(seconds: 1),
     this.active = false,
     this.enabled = true,
-    this.outlined = false,
     this.fill,
   });
 
   final String label;
+  final IconData? icon;
   final VoidCallback? onTap;
   final bool fireOnDown;
   final VoidCallback? onHoldStart;
@@ -174,7 +85,6 @@ class R3TapButton extends StatefulWidget {
   final Duration confirmAfter;
   final bool active;
   final bool enabled;
-  final bool outlined;
   final Color? fill;
 
   @override
@@ -218,12 +128,17 @@ class _R3TapButtonState extends State<R3TapButton> {
   void dispose() {
     _confirmTimer?.cancel();
     final end = widget.onHoldEnd;
+    // Deferred: notifying listeners while the tree is unmounting would throw.
     if (_pointer != null && end != null) Future.microtask(end);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final fill = widget.fill ?? (widget.active ? R3Colors.accentSoft : null);
+    final fg = widget.fill != null
+        ? Colors.white
+        : (widget.active ? R3Colors.accent : R3Colors.text);
     return Listener(
       behavior: HitTestBehavior.opaque,
       onPointerDown: _down,
@@ -231,26 +146,36 @@ class _R3TapButtonState extends State<R3TapButton> {
       onPointerCancel: (e) => _up(e, cancelled: true),
       child: R3Surface(
         radius: 14,
-        pressed: _pointer != null || widget.active,
+        pressed: _pointer != null,
         enabled: widget.enabled,
-        fill: widget.fill,
-        borderColor: widget.outlined || widget.active ? R3Colors.text : null,
-        borderWidth: widget.outlined ? 2.5 : (widget.active ? 1.6 : 1.2),
+        fill: fill,
+        borderColor: widget.active ? R3Colors.accent : widget.fill,
+        borderWidth: widget.active ? 1.6 : 1.2,
         child: LayoutBuilder(builder: (context, box) {
-          final size = (box.maxHeight * 0.27).clamp(10.0, 24.0);
+          final size = (box.maxHeight * 0.26).clamp(10.0, 20.0);
+          final icon = widget.icon;
           return Center(
             child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: size * 0.5),
+              padding: EdgeInsets.symmetric(horizontal: size * 0.4),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(
-                  widget.label,
-                  style: TextStyle(
-                    color: R3Colors.text,
-                    fontSize: size,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: size * 0.12,
-                  ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (icon != null) ...[
+                      Icon(icon, size: size * 1.25, color: fg),
+                      SizedBox(width: size * 0.35),
+                    ],
+                    Text(
+                      widget.label,
+                      style: TextStyle(
+                        color: fg,
+                        fontSize: size,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: size * 0.1,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -276,9 +201,9 @@ class ConnectionBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (label, icon, color) = switch (state) {
-      LinkState.connected => ('CONNECTED', Icons.bluetooth_connected, R3Colors.text),
+      LinkState.connected => ('CONNECTED', Icons.bluetooth_connected, R3Colors.accent),
       LinkState.connecting => ('CONNECTING', Icons.bluetooth_searching, R3Colors.warn),
-      LinkState.disconnected => ('CONNECT', Icons.bluetooth_disabled, R3Colors.warn),
+      LinkState.disconnected => ('CONNECT', Icons.bluetooth, R3Colors.text),
     };
     final fs = height * 0.3;
     return GestureDetector(
@@ -286,15 +211,16 @@ class ConnectionBadge extends StatelessWidget {
       child: SizedBox(
         height: height,
         child: R3Surface(
-          radius: height * 0.28,
-          borderColor: state == LinkState.connected ? null : R3Colors.warn,
+          radius: height / 2,
+          fill: state == LinkState.connected ? R3Colors.accentSoft : null,
+          borderColor: state == LinkState.connected ? R3Colors.accent : null,
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: height * 0.38),
+            padding: EdgeInsets.symmetric(horizontal: height * 0.42),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(icon, size: height * 0.38, color: color),
-                SizedBox(width: height * 0.18),
+                Icon(icon, size: height * 0.42, color: color),
+                SizedBox(width: height * 0.15),
                 Text(
                   label,
                   style: TextStyle(
@@ -308,51 +234,6 @@ class ConnectionBadge extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// Six-segment battery gauge matching the design.
-class BatteryBar extends StatelessWidget {
-  const BatteryBar({
-    super.key,
-    required this.percent,
-    required this.width,
-    required this.height,
-    this.low = false,
-  });
-
-  final int? percent;
-  final double width;
-  final double height;
-  final bool low;
-
-  @override
-  Widget build(BuildContext context) {
-    const segments = 6;
-    final level = (percent ?? 0).clamp(0, 100) / 100 * segments;
-    final full = low ? R3Colors.alert : R3Colors.text;
-    return SizedBox(
-      width: width,
-      height: height,
-      child: Row(
-        children: List.generate(segments, (i) {
-          final fill = level - i;
-          final color = percent == null
-              ? const Color(0x22FFFFFF)
-              : fill >= 1
-                  ? full
-                  : fill > 0
-                      ? R3Colors.textDim
-                      : const Color(0x22FFFFFF);
-          return Expanded(
-            child: Container(
-              margin: EdgeInsets.only(right: i < segments - 1 ? 1.5 : 0),
-              color: color,
-            ),
-          );
-        }),
       ),
     );
   }

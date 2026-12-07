@@ -1,8 +1,30 @@
 # R3 Controller
 
-A landscape Flutter app for the "Inspection Robot · R3" joystick design. It drives the robot over Bluetooth LE, using either an ESP32 (Nordic UART Service) or an HM-10/HM-19 (`FFE0`/`FFE1`).
+A landscape joystick app for the "Inspection Robot · R3". It drives the robot over Bluetooth LE, using either an ESP32 (Nordic UART Service) or an HM-10/HM-19 (`FFE0`/`FFE1`).
 
-## Setup
+![R3 Controller](docs/screenshot.jpg)
+
+## Download
+
+### 📱 Android phone
+
+**[⬇ Download the latest APK](https://github.com/madankumar16/r3-controller/releases/latest/download/r3-controller.apk)**
+
+Or scan this code with your phone's camera:
+
+<img src="docs/download-qr.svg" alt="QR code for the APK download" width="200">
+
+1. Open the link on your phone. The APK downloads straight away.
+2. Open the downloaded file. If Android asks, allow your browser to **install unknown apps**.
+3. Open **R3 Controller**, tap **CONNECT**, and pick your robot. Choose **Demo robot** to try it without hardware.
+
+Needs Android 7.0 or newer. Older versions are on the [Releases page](https://github.com/madankumar16/r3-controller/releases).
+
+### 💻 Desktop or any browser
+
+Open **https://madankumar16.github.io/r3-controller/** in Chrome or Edge. Bluetooth works there too, through the browser's Web Bluetooth. To install it as a desktop app, open the **⋮** menu and choose **Install R3 Controller**.
+
+## Build it yourself
 
 1. Install the [Flutter SDK](https://docs.flutter.dev/get-started/install/windows/mobile). For Android you also need Android Studio, which provides the Android SDK. Then run `flutter doctor` until it's clean.
 2. Generate the native Android and iOS shells in this folder. `flutter create` won't overwrite the existing `lib/`, `pubspec.yaml` or the BLE-ready `AndroidManifest.xml`. You need `--project-name` because the folder name contains a space.
@@ -37,13 +59,21 @@ Tap **CONNECT** in the top right to scan. Devices that advertise the robot's UAR
 
 | Control | Behaviour |
 |---|---|
-| LEFT / RIGHT / UP / DOWN | Press and hold to drive, release to stop. Multitouch works, and the most recent press wins. |
+| Joystick | Drag the knob up, down, left or right to drive; let go and it springs back and the robot stops. The robot understands four directions, so the stick snaps to the nearest one. |
 | SPD − / SPD + | Changes speed in steps of 10% (range 10–100%). |
 | LIGHT | Toggles the light. |
 | HORN | Sounds while held. |
-| MANUAL | Switches between manual and auto mode. In auto mode the drive buttons are disabled. |
-| TEST SENSOR | Asks the robot to run a self-test. The result shows in the banner. |
+| MANUAL | Switches between manual and auto mode. In auto mode the joystick is disabled. |
+| TEST | Asks the robot to run a self-test. The result shows on the screen's ticker. |
 | E-STOP | Fires on touch-down, stops the robot and latches. Hold for 1 second to reset. |
+
+The digital screen in the middle shows:
+
+- the link, signal strength, light and battery
+- speed in seven-segment digits, with the current command
+- a top view of the robot with parking-sensor arcs front and rear, plus the left and right IR sensors
+- a tilt gauge and a temperature bar
+- a status ticker: ALL CLEAR, warnings or alerts
 
 The safety rules live in [lib/robot/safety.dart](lib/robot/safety.dart):
 
@@ -51,7 +81,7 @@ The safety rules live in [lib/robot/safety.dart](lib/robot/safety.dart):
 - A rear distance under 20 cm blocks reverse.
 - Tilt of 25° or more, or a temperature of 60 °C or more, blocks all movement.
 
-Blocked buttons turn red and show "BLOCKED".
+A blocked direction's arrow on the joystick turns red, and the screen shows "BLOCKED".
 
 ## Protocol
 

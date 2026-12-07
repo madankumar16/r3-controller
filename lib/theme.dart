@@ -1,21 +1,29 @@
 import 'package:flutter/material.dart';
 
 abstract final class R3Colors {
-  static const background = Color(0xFF000000);
-  static const buttonTop = Color(0xFF3C3C3C);
-  static const buttonBottom = Color(0xFF262626);
-  static const buttonPressedTop = Color(0xFF5E5E5E);
-  static const buttonPressedBottom = Color(0xFF444444);
-  static const buttonBorder = Color(0xFF4E4E4E);
-  static const text = Color(0xFFF2F2F2);
-  static const textDim = Color(0xFF8C8C8C);
-  static const panelOuter = Color(0xFF1D1D1D);
-  static const panelInner = Color(0xFF0A0A0A);
-  static const panelLine = Color(0xFF3A3A3A);
-  static const warn = Color(0xFFFFB020);
-  static const alert = Color(0xFFFF3B30);
-  static const alertTint = Color(0x33FF3B30);
-  static const warnTint = Color(0x26FFB020);
+  // App chrome (white theme)
+  static const background = Color(0xFFFFFFFF);
+  static const surface = Color(0xFFF4F5F7);
+  static const surfacePressed = Color(0xFFE3E7EC);
+  static const border = Color(0xFFE1E4E9);
+  static const text = Color(0xFF1B1F24);
+  static const textDim = Color(0xFF8A919C);
+  static const shadow = Color(0x1A1B1F24);
+  static const accent = Color(0xFF0FA98F);
+  static const accentSoft = Color(0xFFDDF5EF);
+  static const warn = Color(0xFFF59E0B);
+  static const alert = Color(0xFFE5484D);
+  static const alertDark = Color(0xFFB4232A);
+
+  // Digital screen
+  static const lcdBezel = Color(0xFF23282F);
+  static const lcdBg = Color(0xFF061310);
+  static const lcdBgTop = Color(0xFF0C2621);
+  static const lcd = Color(0xFF5CF2C9);
+  static const lcdGlow = Color(0x995CF2C9);
+  static const lcdDim = Color(0x225CF2C9);
+  static const lcdWarn = Color(0xFFFFC24D);
+  static const lcdAlert = Color(0xFFFF5A5A);
 }
 
 abstract final class R3Fonts {
@@ -25,11 +33,11 @@ abstract final class R3Fonts {
 
 ThemeData buildR3Theme() => ThemeData(
       useMaterial3: true,
-      brightness: Brightness.dark,
+      brightness: Brightness.light,
       scaffoldBackgroundColor: R3Colors.background,
-      colorScheme: const ColorScheme.dark(
-        primary: R3Colors.text,
-        surface: Color(0xFF161616),
+      colorScheme: const ColorScheme.light(
+        primary: R3Colors.accent,
+        surface: Colors.white,
         error: R3Colors.alert,
       ),
     );

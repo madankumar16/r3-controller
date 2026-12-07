@@ -5,11 +5,12 @@ import '../robot/protocol.dart';
 import '../robot/robot_link.dart';
 import '../theme.dart';
 import 'connect_dialog.dart';
-import 'status_panel.dart';
+import 'digital_screen.dart';
+import 'joystick.dart';
 import 'widgets.dart';
 
-/// Landscape layout from "Joystick app (phone, landscape)".
-/// Flex values are the design's pixel widths, so proportions match on any phone.
+/// White landscape layout: joystick on the left, digital screen in the
+/// middle, control buttons and E-STOP on the right.
 class ControllerScreen extends StatelessWidget {
   const ControllerScreen({super.key, required this.controller});
 
@@ -34,23 +35,15 @@ class ControllerScreen extends StatelessWidget {
     final w = box.maxWidth;
     final h = box.maxHeight;
     final edge = w * 0.022;
-    final gap = w * 0.012;
-    final vGap = h * 0.03;
-    final headerH = h * 0.085;
-    final bottomH = h * 0.115;
+    final gap = w * 0.016;
+    final vGap = h * 0.025;
+    final headerH = h * 0.1;
 
-    Widget drive(Direction d, IconData icon, String label) => HoldPadButton(
-          icon: icon,
-          label: label,
-          enabled: c.canDrive && !c.isBlocked(d),
-          blocked: c.canDrive && c.isBlocked(d),
-          active: c.activeDirection == d,
-          onPress: () => c.press(d),
-          onRelease: () => c.release(d),
-        );
+    Widget gapW([double k = 1]) => SizedBox(width: gap * k);
+    Widget gapH([double k = 1]) => SizedBox(height: vGap * k);
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(edge, vGap * 0.8, edge, vGap * 0.8),
+      padding: EdgeInsets.fromLTRB(edge, vGap * 1.2, edge, vGap * 1.4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -59,6 +52,15 @@ class ControllerScreen extends StatelessWidget {
             height: headerH,
             child: Row(
               children: [
+                Container(
+                  width: headerH * 0.32,
+                  height: headerH * 0.32,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: c.isConnected ? R3Colors.accent : R3Colors.border,
+                  ),
+                ),
+                SizedBox(width: headerH * 0.25),
                 Expanded(
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
@@ -68,8 +70,8 @@ class ControllerScreen extends StatelessWidget {
                       style: TextStyle(
                         color: R3Colors.text,
                         fontWeight: FontWeight.w800,
-                        fontSize: headerH * 0.42,
-                        letterSpacing: headerH * 0.09,
+                        fontSize: headerH * 0.4,
+                        letterSpacing: headerH * 0.08,
                       ),
                     ),
                   ),
@@ -82,125 +84,119 @@ class ControllerScreen extends StatelessWidget {
               ],
             ),
           ),
-          SizedBox(height: vGap),
-          // ---- Main row ----
+          gapH(1.2),
+          // ---- Main ----
           Expanded(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(flex: 175, child: drive(Direction.left, Icons.chevron_left, 'LEFT')),
-                SizedBox(width: gap),
-                Expanded(flex: 175, child: drive(Direction.right, Icons.chevron_right, 'RIGHT')),
-                SizedBox(width: gap * 1.4),
-                Expanded(flex: 705, child: StatusPanel(controller: c)),
-                SizedBox(width: gap * 1.6),
                 Expanded(
-                  flex: 370,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(child: drive(Direction.forward, Icons.keyboard_arrow_up, 'UP')),
-                      SizedBox(height: vGap * 0.8),
-                      Expanded(child: drive(Direction.backward, Icons.keyboard_arrow_down, 'DOWN')),
-                    ],
+                  flex: 29,
+                  child: Center(
+                    child: AspectRatio(
+                      aspectRatio: 1,
+                      child: R3Joystick(
+                        enabled: c.canDrive,
+                        active: c.activeDirection,
+                        blocked: c.canDrive
+                            ? Direction.values.where(c.isBlocked).toSet()
+                            : const {},
+                        onChanged: c.steer,
+                      ),
+                    ),
                   ),
                 ),
-              ],
-            ),
-          ),
-          SizedBox(height: vGap),
-          // ---- Bottom row ----
-          SizedBox(
-            height: bottomH,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  flex: 104,
-                  child: R3TapButton(
-                    label: 'SPD −',
-                    onTap: c.speedDown,
-                    enabled: c.speed > RobotController.minSpeed,
-                  ),
-                ),
-                SizedBox(width: gap),
-                Expanded(
-                  flex: 104,
-                  child: R3TapButton(
-                    label: 'SPD +',
-                    onTap: c.speedUp,
-                    enabled: c.speed < RobotController.maxSpeed,
-                  ),
-                ),
-                SizedBox(width: gap),
-                Expanded(
-                  flex: 122,
-                  child: R3TapButton(
-                    label: 'LIGHT',
-                    onTap: c.toggleLight,
-                    active: c.light,
-                    enabled: c.isConnected,
-                  ),
-                ),
-                SizedBox(width: gap),
-                Expanded(
-                  flex: 120,
-                  child: R3TapButton(
-                    label: 'HORN',
-                    onHoldStart: () => c.setHorn(true),
-                    onHoldEnd: () => c.setHorn(false),
-                    active: c.horn,
-                    enabled: c.isConnected && !c.estop,
-                  ),
-                ),
-                SizedBox(width: gap),
-                Expanded(
-                  flex: 157,
-                  child: R3TapButton(
-                    label: 'MANUAL',
-                    onTap: c.toggleManual,
-                    active: c.manual,
-                    enabled: !c.estop,
-                  ),
-                ),
-                SizedBox(width: gap),
-                Expanded(
-                  flex: 580,
-                  child: R3TapButton(
-                    label: c.testPhase == TestPhase.running
-                        ? 'TESTING...'
-                        : 'TEST SENSOR',
-                    onTap: c.runTest,
-                    enabled: c.isConnected &&
-                        !c.estop &&
-                        c.testPhase != TestPhase.running,
-                  ),
-                ),
-                SizedBox(width: gap * 1.4),
-                Expanded(
-                  flex: 222,
-                  child: c.estop
-                      ? R3TapButton(
-                          key: const ValueKey('estop-reset'),
-                          label: 'HOLD TO RESET',
-                          fill: R3Colors.alert,
-                          outlined: true,
-                          onConfirm: c.resetEmergencyStop,
-                          onTap: () => _resetHint(context),
-                        )
-                      : R3TapButton(
-                          key: const ValueKey('estop'),
-                          label: 'E-STOP',
-                          outlined: true,
-                          fireOnDown: true,
-                          onTap: c.emergencyStop,
-                        ),
-                ),
+                gapW(),
+                Expanded(flex: 47, child: DigitalScreen(controller: c)),
+                gapW(1.4),
+                Expanded(flex: 24, child: _controls(context, gap)),
               ],
             ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _controls(BuildContext context, double gap) {
+    final c = controller;
+    Widget row(Widget a, Widget b) => Expanded(
+          flex: 10,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [Expanded(child: a), SizedBox(width: gap * 0.6), Expanded(child: b)],
+          ),
+        );
+    final spacer = SizedBox(height: gap * 0.6);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        row(
+          R3TapButton(
+            label: 'SPD −',
+            onTap: c.speedDown,
+            enabled: c.speed > RobotController.minSpeed,
+          ),
+          R3TapButton(
+            label: 'SPD +',
+            onTap: c.speedUp,
+            enabled: c.speed < RobotController.maxSpeed,
+          ),
+        ),
+        spacer,
+        row(
+          R3TapButton(
+            label: 'LIGHT',
+            icon: Icons.lightbulb_outline,
+            onTap: c.toggleLight,
+            active: c.light,
+            enabled: c.isConnected,
+          ),
+          R3TapButton(
+            label: 'HORN',
+            icon: Icons.campaign_outlined,
+            onHoldStart: () => c.setHorn(true),
+            onHoldEnd: () => c.setHorn(false),
+            active: c.horn,
+            enabled: c.isConnected && !c.estop,
+          ),
+        ),
+        spacer,
+        row(
+          R3TapButton(
+            label: 'MANUAL',
+            onTap: c.toggleManual,
+            active: c.manual,
+            enabled: !c.estop,
+          ),
+          R3TapButton(
+            label: c.testPhase == TestPhase.running ? 'TESTING' : 'TEST',
+            icon: Icons.sensors,
+            onTap: c.runTest,
+            enabled: c.isConnected && !c.estop && c.testPhase != TestPhase.running,
+          ),
+        ),
+        SizedBox(height: gap),
+        Expanded(
+          flex: 14,
+          child: c.estop
+              ? R3TapButton(
+                  key: const ValueKey('estop-reset'),
+                  label: 'HOLD TO RESET',
+                  fill: R3Colors.alertDark,
+                  onConfirm: c.resetEmergencyStop,
+                  onTap: () => _resetHint(context),
+                )
+              : R3TapButton(
+                  key: const ValueKey('estop'),
+                  label: 'E-STOP',
+                  icon: Icons.front_hand,
+                  fill: R3Colors.alert,
+                  fireOnDown: true,
+                  onTap: c.emergencyStop,
+                ),
+        ),
+      ],
     );
   }
 
