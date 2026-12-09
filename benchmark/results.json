@@ -1,0 +1,65 @@
+{
+  "platform": "windows \"Windows 11 Home Single Language\" 10.0 (Build 26300)",
+  "dart": "3.14.0",
+  "processors": 12,
+  "heartbeat_idle_ms": {
+    "n": 65,
+    "mean": 149.98987692307693,
+    "sd": 0.6923300126316435,
+    "min": 148.491,
+    "p50": 150.028,
+    "p95": 151.041,
+    "p99": 151.443,
+    "max": 151.443
+  },
+  "heartbeat_moving_ms": {
+    "n": 66,
+    "mean": 149.99551515151512,
+    "sd": 0.7080645459882753,
+    "min": 148.335,
+    "p50": 150.06,
+    "p95": 150.979,
+    "p99": 151.703,
+    "max": 151.703
+  },
+  "payload_bytes": {
+    "PING": 5,
+    "MOVE": 7,
+    "SPD:100": 8,
+    "MODE:MANUAL": 12,
+    "TEL_example": 55
+  },
+  "uplink_bytes_per_s": {
+    "idle": 33.33558305781046,
+    "moving": 46.66806199458086
+  },
+  "input_to_command_us": {
+    "n": 5000,
+    "mean": 82.3268,
+    "sd": 321.1190358757326,
+    "min": 32,
+    "p50": 50,
+    "p95": 166,
+    "p99": 371,
+    "max": 12651
+  },
+  "telemetry_us_per_line": 2.24974,
+  "hm10_notifications_per_telemetry_line": 3,
+  "reassembly_us_per_line": 0.94304,
+  "obstacle_to_stop_us": {
+    "n": 1000,
+    "mean": 29.342,
+    "sd": 17.1761764080368,
+    "min": 18,
+    "p50": 23,
+    "p95": 58,
+    "p99": 103,
+    "max": 258
+  },
+  "estop_command_us": 404,
+  "estop_rules": {
+    "early_reset_ignored": true,
+    "move_sent_while_latched": false,
+    "move_sent_after_reset_without_input": false
+  }
+}

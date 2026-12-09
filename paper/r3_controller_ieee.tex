@@ -1,0 +1,697 @@
+% Uses the official IEEEtran class when it is installed (Overleaf, TeX Live,
+% MiKTeX). Where it is missing, an IEEE-like two-column fallback is used so
+% the paper still compiles for previewing. Submit with IEEEtran.
+\makeatletter
+\IfFileExists{IEEEtran.cls}{%
+  \documentclass[conference]{IEEEtran}%
+  \IEEEoverridecommandlockouts
+}{%
+  \documentclass[10pt,twocolumn,letterpaper]{article}%
+  \usepackage[letterpaper,top=0.75in,bottom=1in,left=0.625in,right=0.625in,
+              columnsep=0.2in]{geometry}%
+  \usepackage{mathptmx}%
+  \renewcommand\thesection{\Roman{section}}%
+  \renewcommand\thesubsection{\Alph{subsection}}%
+  \renewcommand\section{\@startsection{section}{1}{\z@}%
+    {1.6ex plus .5ex}{0.8ex}{\centering\normalfont\scshape}}%
+  \renewcommand\subsection{\@startsection{subsection}{2}{\z@}%
+    {1.2ex plus .4ex}{0.5ex}{\normalfont\itshape}}%
+  \renewcommand\paragraph{\@startsection{paragraph}{4}{\parindent}%
+    {0.6ex plus .2ex}{-0.6em}{\normalfont\itshape}}%
+  \newcommand\IEEEauthorblockN[1]{##1\\}%
+  \newcommand\IEEEauthorblockA[1]{##1}%
+  \renewenvironment{abstract}{\noindent\bfseries\itshape Abstract---\upshape}{\par}%
+  \newenvironment{IEEEkeywords}{\noindent\bfseries\itshape Index Terms---\upshape}%
+    {\par\medskip}%
+  \setlength{\parindent}{1em}%
+  \date{}%
+}
+\makeatother
+% IEEE-style compact tables.
+\usepackage{etoolbox}
+\AtBeginEnvironment{table}{\footnotesize\setlength{\tabcolsep}{3.5pt}}
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,shapes.misc}
+\usepackage{url}
+\def\UrlBreaks{\do\/\do-\do.}
+
+\definecolor{lcd}{HTML}{0FA98F}
+\definecolor{lcdbg}{HTML}{061310}
+\definecolor{stop}{HTML}{E5484D}
+
+\begin{document}
+
+\title{A Safety-Layered, Cross-Platform Bluetooth Low Energy Teleoperation
+Interface for a Low-Cost Inspection Robot}
+
+% ---------------------------------------------------------------------------
+% TODO before submission: replace the placeholders below with the real
+% author names, affiliations and e-mail addresses.
+% ---------------------------------------------------------------------------
+\author{\IEEEauthorblockN{First Author}
+\IEEEauthorblockA{\textit{Department of ...} \\
+\textit{Institution}\\
+City, Country \\
+email@institution.edu}
+\and
+\IEEEauthorblockN{Second Author}
+\IEEEauthorblockA{\textit{Department of ...} \\
+\textit{Institution}\\
+City, Country \\
+email@institution.edu}}
+
+\maketitle
+
+\begin{abstract}
+Small wheeled inspection robots are commonly driven by an operator holding a
+smartphone, yet many low-cost controller apps treat safety as an afterthought:
+a lost wireless link can leave the motors running, and sensor data is shown as
+raw text that is hard to read at a glance. This paper presents R3 Controller,
+an open-source teleoperation interface for a Bluetooth Low Energy (BLE)
+inspection robot, built from a single Flutter code base that runs as an
+Android application and, through Web Bluetooth, as an installable desktop web
+application. The design combines (i) a compact line-based command protocol
+carried over the Nordic UART Service or an HM-10 serial module, (ii) a
+four-layer safety scheme---an application-side interlock, a firmware-side
+interlock, a 150\,ms heartbeat with a 500\,ms deadman timeout, and a latching
+emergency stop that follows ISO~13850 reset rules---and (iii) a glanceable
+``instrument cluster'' display with a spring-return virtual joystick. A
+real-time software evaluation on commodity hardware shows a heartbeat period of
+$150.0 \pm 0.6$\,ms, a median input-to-command latency of 47\,\textmu s, and a
+median obstacle-to-stop reaction of 22\,\textmu s inside the application, all
+several orders of magnitude below typical BLE link latencies. The full source,
+firmware skeleton, and builds are publicly available.
+\end{abstract}
+
+\begin{IEEEkeywords}
+teleoperation, Bluetooth Low Energy, human--robot interface, inspection
+robots, emergency stop, deadman timer, Flutter, Web Bluetooth
+\end{IEEEkeywords}
+
+% ===========================================================================
+\section{Introduction}
+
+Robots are increasingly used to inspect pipes, drains and other confined
+infrastructure where sending a person is slow, costly or unsafe
+\cite{abdeltwab2026crawler,jeon2024inpipe,muthugala2021raptor,ma2025ili}.
+Although autonomy is advancing, much day-to-day inspection is still performed
+by an operator who drives the robot remotely and interprets what it reports
+\cite{abdeltwab2026crawler}. The quality of that human--robot interface strongly
+affects task performance and operator workload \cite{chen2007teleop}, and
+recent surveys argue that user-centred teleoperation interfaces remain an
+unsolved problem, particularly for non-expert operators \cite{rea2022still}.
+
+Smartphones are an attractive controller: they are ubiquitous, have a
+high-resolution touch display, and include a BLE radio. Prior work has used
+phones and tablets to drive ROS-based robots \cite{rottmann2020rosmobile},
+industrial arms \cite{alvarado2024mobile} and camera-equipped mobile robots
+\cite{chao2016simple}, and a recent controlled study found a touchscreen
+interface faster and less demanding than a conventional joystick for
+teleoperated surface tasks \cite{garcia2026touch}. BLE itself is well
+characterised as a low-power, low-latency link for control and monitoring
+\cite{gomez2012ble,tosi2017ble,bulic2019ble}.
+
+What is often missing in low-cost systems is a deliberate treatment of
+\emph{failure}. If the phone is locked, the app crashes or the robot drives
+out of range, a naive ``send a command on button press'' design leaves the
+last command latched in the robot. Industrial practice addresses such hazards
+with emergency-stop functions whose behaviour is standardised in ISO~13850
+\cite{iso13850}, and with fallback behaviour on loss of communication
+\cite{calvo2021reliable,noh2026commstate,chandra2026avd}.
+
+This paper describes the design and evaluation of \emph{R3 Controller}, a
+teleoperation interface for a small inspection robot. Its contributions are:
+\begin{itemize}
+  \item A compact, human-readable BLE command/telemetry protocol that works on
+        both the Nordic UART Service (NUS) and 20-byte HM-10 serial modules.
+  \item A four-layer safety scheme spanning the app and the firmware, including
+        a heartbeat/deadman mechanism and an ISO~13850-style latching
+        emergency stop.
+  \item A glanceable instrument-cluster user interface---seven-segment speed,
+        a parking-sensor proximity view and gauges---driven by a spring-return
+        virtual joystick.
+  \item A single Flutter code base deployed as an Android APK and an
+        installable Web Bluetooth desktop app, with a real-time software
+        evaluation and an open-source release.
+\end{itemize}
+
+% ===========================================================================
+\section{Related Work}
+
+\subsection{Inspection robots}
+Recent inspection platforms range from modular pipeline crawlers fusing
+camera, ultrasonic and gas sensing \cite{abdeltwab2026crawler} and
+large-diameter water-pipe robots \cite{jeon2024inpipe} to reconfigurable
+drain-inspection robots \cite{muthugala2021raptor}; a broad review of in-line
+pipeline inspection is given in \cite{ma2025ili}. These works focus mainly on
+mechanisms and sensing; the operator interface is usually a secondary concern.
+
+\subsection{Mobile and touch-based teleoperation interfaces}
+Chen \emph{et al.} \cite{chen2007teleop} review how limited field of view,
+degraded depth perception and time delay affect teleoperators, and
+recommend interfaces that support situation awareness. ROS-Mobile
+\cite{rottmann2020rosmobile} offers configurable Android widgets including a
+virtual joystick for ROS robots, and Alvarado and Asif
+\cite{alvarado2024mobile} found on-screen sliders more usable than phone tilt
+for controlling industrial robots. Garc\'ia C\'ardenas \emph{et al.}
+\cite{garcia2026touch} report a 53.5\,\% reduction in completion time and lower
+NASA-TLX workload with a touchscreen interface compared to a physical joystick.
+Our interface follows these findings by combining a touch joystick with an
+at-a-glance status display rather than lists of numbers.
+
+\subsection{BLE for control links}
+Gomez \emph{et al.} \cite{gomez2012ble} show that BLE latency is governed
+mainly by the connection interval and report a theoretical minimum of
+676\,\textmu s for a master to obtain a reading; Tosi \emph{et al.}
+\cite{tosi2017ble} survey measured throughput and latency, and Buli\'{c}
+\emph{et al.} \cite{bulic2019ble} show how connection interval and ATT MTU
+shape throughput. Measured BLE notification latencies of about 50\,ms are
+reported in practical sensor systems \cite{bidwe2025hybrid}. The W3C Web
+Bluetooth Community Group specification \cite{webbluetooth} exposes GATT to
+web applications, which we use for the desktop build.
+
+\subsection{Safety under wireless degradation}
+ISO~13850 \cite{iso13850} requires that an emergency stop overrides all other
+functions, remains latched until manually reset, and that resetting does not
+itself restart the machine. For wireless control, Calvo \emph{et al.}
+\cite{calvo2021reliable} switch to a local back-up controller when the link
+degrades, Noh and Lee \cite{noh2026commstate} infer normal, degraded and failed
+link states for agricultural robots, and the AVD wheelchair platform
+\cite{chandra2026avd} uses a heartbeat-driven safe-state transition. Bonaci
+\emph{et al.} \cite{bonaci2015secure} show that an emergency-stop channel can
+itself become an attack vector. Our work applies these ideas to a minimal,
+low-cost BLE system.
+
+% ===========================================================================
+\section{System Architecture}
+
+Fig.~\ref{fig:arch} shows the architecture. The application is written in
+Flutter/Dart \cite{flutter}; cross-platform frameworks of this kind have been
+evaluated for sensor-driven apps and UI performance in
+\cite{wasilewski2021flutter,biornhansen2019anim}.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  font=\scriptsize,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=5mm,
+              inner sep=2pt, fill=white},
+  grp/.style={draw, rounded corners=3pt, inner sep=4pt},
+  arr/.style={-{Latex[length=2mm]}, thick}]
+  % App side
+  \node[box, minimum width=17mm] (joy) {Joystick};
+  \node[box, minimum width=17mm, right=2mm of joy] (lcd) {Digital\\screen};
+  \node[box, minimum width=17mm, right=2mm of lcd] (btn) {Buttons /\\E-STOP};
+  \node[box, minimum width=55mm, below=3mm of lcd] (ctl)
+       {RobotController: heartbeat (150\,ms), E-STOP latch, mode};
+  \node[box, minimum width=26mm, below left=3mm and -26mm of ctl] (saf)
+       {Safety evaluator\\(interlock)};
+  \node[box, minimum width=26mm, below right=3mm and -26mm of ctl] (proto)
+       {Protocol codec\\line reassembly};
+  \node[box, minimum width=55mm, below=11mm of ctl] (link)
+       {RobotLink: BLE (NUS / HM-10) \,|\, Web Bluetooth \,|\, Demo};
+  \node[grp, fit=(joy)(btn)(link), label={[font=\scriptsize\bfseries]above:Flutter app (Android / Web)}] (app) {};
+  % Robot side
+  \node[box, minimum width=55mm, below=9mm of link] (fw)
+       {Command queue \(\rightarrow\) deadman (500\,ms) \(\rightarrow\) E-STOP latch};
+  \node[box, minimum width=26mm, below left=3mm and -26mm of fw] (il)
+       {Obstacle interlock};
+  \node[box, minimum width=26mm, below right=3mm and -26mm of fw] (mot)
+       {Motor driver};
+  \node[box, minimum width=55mm, below=11mm of fw] (sen)
+       {HC-SR04 front/rear \,|\, IR L/R \,|\, tilt, temp, battery};
+  \node[grp, fit=(fw)(sen), label={[font=\scriptsize\bfseries]below:ESP32 firmware}] (rob) {};
+  % Arrows
+  \draw[arr] (joy) -- (joy |- ctl.north);
+  \draw[arr] (btn) -- (btn |- ctl.north);
+  \draw[arr] (ctl.north -| lcd) -- (lcd);
+  \draw[arr] (ctl) -- (saf);
+  \draw[arr] (ctl) -- (proto);
+  \draw[arr] (proto) -- (proto |- link.north);
+  \draw[arr, <->, very thick, color=lcd] (link) -- node[right, align=left]
+       {BLE GATT\\ \texttt{MOVE}/\texttt{PING} \(\downarrow\) \; \texttt{TEL} \(\uparrow\)} (fw);
+  \draw[arr] (fw) -- (il);
+  \draw[arr] (fw) -- (mot);
+\end{tikzpicture}
+\caption{Architecture of R3 Controller. Safety is enforced on both sides of
+the BLE link.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Application}
+A \texttt{RobotController} object owns all state and is the only component
+that writes to the link. User-interface widgets call methods such as
+\texttt{steer()}, \texttt{speedUp()} or \texttt{emergencyStop()}, and redraw
+from the controller's observable state. The \texttt{RobotLink} abstraction has
+three implementations: a native BLE link using the \texttt{flutter\_blue\_plus}
+plugin, the same link compiled to Web Bluetooth for browsers, and a simulated
+robot used for demonstrations and tests.
+
+On connection, the link discovers either the Nordic UART Service
+\cite{nordicnus} (writes to \texttt{6E400002\ldots}, notifications from
+\texttt{6E400003\ldots}) or an HM-10 module (\texttt{FFE0}/\texttt{FFE1}).
+Writes are serialised so commands reach the robot in order, and
+write-without-response is used when the characteristic supports it.
+
+\subsection{Firmware}
+An ESP32 sketch advertises the NUS service and queues incoming lines from the
+BLE task to the main loop. Each loop iteration enforces, in order, the deadman
+timeout, the E-STOP latch and an obstacle interlock before driving the motors,
+and publishes telemetry every 200\,ms.
+
+% ===========================================================================
+\section{Protocol and Safety Design}
+
+\subsection{Line protocol}
+All messages are ASCII lines terminated by \texttt{\textbackslash n}
+(Table~\ref{tab:proto}). Text was chosen over a binary encoding so that the
+robot can be exercised from any serial terminal and traffic is readable in
+logs. Every command is at most 12 bytes and fits in a single write at the
+default ATT MTU of 23 bytes (20-byte payload) \cite{bluetoothcore}. A typical
+telemetry line is 55 bytes; on an HM-10 it arrives as three notifications and
+is reassembled by a line assembler that buffers until a newline.
+
+\begin{table}[t]
+\centering
+\caption{Command and Telemetry Protocol}
+\label{tab:proto}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Direction & Message & Meaning \\
+\midrule
+App\(\to\)robot & \texttt{MOVE:F|B|L|R|S} & drive / stop (7\,B) \\
+                & \texttt{SPD:10..100}    & speed in percent \\
+                & \texttt{LIGHT:0|1}, \texttt{HORN:0|1} & accessories \\
+                & \texttt{MODE:MANUAL|AUTO} & control mode \\
+                & \texttt{TEST}            & sensor self-test \\
+                & \texttt{ESTOP}, \texttt{RESET} & latch / clear E-STOP \\
+                & \texttt{PING}            & heartbeat when idle (5\,B) \\
+\midrule
+Robot\(\to\)app & \texttt{TEL:BAT=..;FRONT=..;\ldots} & telemetry (55\,B) \\
+                & \texttt{TEST:PASS|FAIL:<why>} & self-test result \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Four safety layers}
+\paragraph*{L1 -- Application interlock}
+On every telemetry update the app evaluates each sensor as OK, WARN, STOP or
+unknown using the thresholds of Table~\ref{tab:thr}. A front obstacle or an
+IR detection blocks forward motion, a rear obstacle blocks reverse, and
+excessive tilt or temperature blocks all motion. If the operator is pushing a
+direction that becomes blocked, \texttt{MOVE:S} is sent immediately and the
+corresponding joystick arrow turns red.
+
+\paragraph*{L2 -- Firmware interlock}
+The firmware repeats the obstacle check independently, so a stale or
+malicious app cannot drive into a detected obstacle.
+
+\paragraph*{L3 -- Heartbeat and deadman}
+While connected, the app sends a \texttt{MOVE} (when driving) or a
+\texttt{PING} (when idle) every $T_h = 150$\,ms. The firmware stops the motors
+if no line arrives within $T_d = 500$\,ms. The number of consecutive lost
+frames the link tolerates before stopping is
+\begin{equation}
+k = \left\lceil T_d / T_h \right\rceil - 1 = 3 - 1 = 2,
+\end{equation}
+and after a total link loss the robot stops within $T_d + T_\text{loop}$,
+where $T_\text{loop}$ is one iteration of the firmware loop (bounded in our
+sketch by two 25\,ms ultrasonic echo time-outs). Because motion is only
+sustained by a continuous stream of \texttt{MOVE} lines, a crashed, locked or
+out-of-range phone fails safe.
+
+\paragraph*{L4 -- Latching emergency stop}
+The E-STOP control fires on touch-down rather than on release, sends
+\texttt{ESTOP} followed by \texttt{MOVE:S}, and latches. Following ISO~13850
+\cite{iso13850}, the latch is kept until an intentional reset---here a
+1-second press-and-hold---and resetting does not restart motion: the
+controller clears all held directions, and the joystick must be released and
+pushed again. Resets attempted within 1\,s of latching are ignored so that the
+press that triggered the stop cannot also clear it. If the link is down when
+E-STOP is pressed, the latch is held locally and re-sent on reconnection.
+
+\begin{table}[t]
+\centering
+\caption{Safety Thresholds (Configurable)}
+\label{tab:thr}
+\begin{tabular}{@{}lccl@{}}
+\toprule
+Sensor & WARN & STOP & Blocks \\
+\midrule
+Front ultrasonic & $<35$\,cm & $<20$\,cm & forward \\
+Rear ultrasonic  & $<35$\,cm & $<20$\,cm & reverse \\
+IR left / right  & --- & object & forward \\
+Tilt (\(|\theta|\)) & $\ge 15^\circ$ & $\ge 25^\circ$ & all \\
+Temperature      & $\ge 50^\circ$C & $\ge 60^\circ$C & all \\
+Battery          & $\le 25$\,\% & $\le 10$\,\% & --- (alert) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Low-cost ultrasonic rangers such as the HC-SR04 used here have a nominal
+range of 2--400\,cm with millimetre-level resolution but are affected by
+cross-talk and noise \cite{abreu2021ultrasonic}; the 20\,cm stop margin
+leaves room for braking distance and sensor error, similar to stop-distance
+approaches used for mobile robots with infrared rangers
+\cite{klimenda2021stopping}.
+
+% ===========================================================================
+\section{User Interface}
+
+Fig.~\ref{fig:ui} shows the landscape interface. It has three zones: a
+virtual joystick on the left, an instrument display in the centre, and
+control buttons with a red E-STOP on the right.
+
+\begin{figure}[t]
+\centering
+\IfFileExists{fig_app.jpg}{%
+  \includegraphics[width=\columnwidth]{fig_app.jpg}%
+}{%
+\begin{tikzpicture}[font=\tiny, x=1mm, y=1mm]
+  \draw[rounded corners=1mm, fill=white] (0,0) rectangle (84,39);
+  \node[anchor=west, font=\tiny\bfseries] at (2,36) {INSPECTION ROBOT \textperiodcentered\ R3};
+  \draw[rounded corners=1mm, draw=lcd, fill=lcd!10] (68,34) rectangle (82,38);
+  \node[text=lcd] at (75,36) {CONNECTED};
+  % joystick
+  \fill[gray!10] (12,16) circle (10);
+  \draw[gray!40] (12,16) circle (10);
+  \fill[gray!20] (12,16) circle (7.4);
+  \fill[white, draw=lcd, line width=0.4pt] (12,16) circle (3.7);
+  \fill[lcd] (12,16) circle (0.5);
+  \foreach \a in {90,0,270,180} \node[gray, rotate=\a-90] at ($(12,16)+(\a:8.7)$) {\(\wedge\)};
+  % lcd
+  \draw[rounded corners=1.5mm, fill=black!85] (25,3) rectangle (59,33);
+  \fill[rounded corners=1mm, lcdbg] (26,4) rectangle (58,32);
+  \node[text=lcd, anchor=west] at (27,30) {DEMO-R3 \quad \(\cdot\!\cdot\!|\)};
+  \node[text=lcd, anchor=east] at (57,30) {91\%};
+  \node[text=lcd] at (42,25.5) {SPEED};
+  \node[text=lcd, font=\bfseries\large] at (42,20.5) {60\,\%};
+  \node[text=lcd] at (42,15.5) {\(\square\) STOP};
+  \draw[lcd] (31,17) rectangle (35,22.5);
+  \foreach \r in {3.2,4.4} {\draw[lcd] ($(33,22.5)+(30:\r)$) arc (30:150:\r);
+                             \draw[lcd] ($(33,17)+(-30:\r)$) arc (-30:-150:\r);}
+  \draw[lcd] (53,20) circle (3.3); \draw[lcd, thick] (50.5,20) -- (55.5,20.2);
+  \node[text=lcd] at (53,14.5) {TILT 3\textdegree};
+  \draw[lcd, rounded corners=0.5mm] (27,5) rectangle (57,8.5);
+  \node[text=lcd] at (42,6.75) {ALL CLEAR};
+  % buttons
+  \foreach \x/\y/\t in {62/26/SPD\,\(-\),73/26/SPD\,+,62/19/LIGHT,73/19/HORN,62/12/MANUAL,73/12/TEST} {
+    \draw[rounded corners=0.8mm, fill=gray!8, draw=gray!40] (\x,\y) rectangle ++(10,5.5);
+    \node at (\x+5,\y+2.75) {\t};}
+  \fill[rounded corners=1mm, stop] (62,3) rectangle (83,10.5);
+  \node[text=white, font=\tiny\bfseries] at (72.5,6.75) {E-STOP};
+\end{tikzpicture}%
+}
+\caption{The R3 Controller interface (landscape phone, demo robot connected).
+Left: spring-return joystick. Centre: instrument display with Bluetooth and
+battery status, seven-segment speed, proximity arcs, tilt and temperature
+gauges, and a status ticker. Right: controls and E-STOP.}
+\label{fig:ui}
+\end{figure}
+
+\subsection{Spring-return joystick}
+The robot accepts four discrete directions, so the joystick quantises the
+knob position. With touch point $\mathbf{p}$, joystick centre $\mathbf{c}$ and
+travel radius $R_t$, the normalised deflection is
+$\mathbf{v} = (\mathbf{p}-\mathbf{c})/R_t$, clipped to the unit disc. The
+commanded direction is
+\begin{equation}
+d(\mathbf{v}) =
+\begin{cases}
+\varnothing & \|\mathbf{v}\| < \delta,\\
+\text{F/B} & |v_y| \ge |v_x| \ (\text{sign of } v_y),\\
+\text{L/R} & \text{otherwise}\ (\text{sign of } v_x),
+\end{cases}
+\end{equation}
+with a dead zone $\delta = 0.3$ that prevents accidental motion from resting
+thumbs. A command is sent only when $d$ changes; between changes the heartbeat
+repeats it. On release the knob animates back to the centre and
+\texttt{MOVE:S} is sent at once. The stick reacts on pointer-down, supports
+multi-touch alongside the other controls, and is disabled while the E-STOP is
+latched or the link is down.
+
+\subsection{Instrument display}
+Instead of rows of text, the centre panel imitates a vehicle instrument
+cluster so that state can be read at a glance, supporting the situation
+awareness recommended in \cite{chen2007teleop,rea2022still}. Speed is drawn
+as glowing seven-segment digits, link quality as signal bars derived from
+RSSI, and the battery as a fill gauge. The proximity view shows a top-down
+robot outline with four parking-sensor arcs in front and behind; the number of
+lit arcs is
+\begin{equation}
+L(d) = \min\!\left(4, \left\lceil \frac{100 - \min(d, 100)}{25} \right\rceil\right),
+\end{equation}
+where $d$ is the measured distance in centimetres, and the arcs turn amber or
+red as the sensor enters WARN or STOP. Tilt is shown as an artificial horizon.
+A ticker at the bottom states the single most important message, prioritised
+as E-STOP, link state, self-test result, stale data (no telemetry for 2\,s),
+alerts, warnings, and finally ``ALL CLEAR''.
+
+\subsection{Deployment targets}
+The same code base is compiled to an Android APK (Android~7.0+, 43.8\,MB
+universal build) and to a web build hosted on GitHub Pages. In Chromium-based
+desktop browsers the web build uses Web Bluetooth \cite{webbluetooth}; because
+Web Bluetooth grants access only to services declared when the device chooser
+opens, the app declares the NUS and HM-10 services as optional services and
+opens the chooser only in response to a user gesture.
+
+% ===========================================================================
+\section{Evaluation}
+
+\subsection{Method}
+We evaluated the application-side pipeline in real time (not simulated time)
+using the production \texttt{RobotController} and a \texttt{TimedLink} test
+double that timestamps each line the controller writes. Measurements ran on
+a laptop with an AMD Ryzen~7 7445HS CPU under Windows~11, with Flutter~3.50.1
+and Dart~3.14.0. They therefore isolate the cost of the app's logic; BLE radio
+latency and firmware timing are not included and are discussed in
+Section~\ref{sec:limits}. Each benchmark is part of the public repository.
+
+\subsection{Results}
+Table~\ref{tab:results} summarises the results.
+
+\begin{table}[t]
+\centering
+\caption{Measured Application-Side Performance}
+\label{tab:results}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Metric & $n$ & Median & p99 & Mean $\pm$ SD \\
+\midrule
+Heartbeat, idle (ms)       & 65   & 149.93 & 151.39 & $149.99 \pm 0.68$ \\
+Heartbeat, moving (ms)     & 66   & 149.92 & 151.16 & $150.00 \pm 0.54$ \\
+Input\(\to\)cmd (\textmu s)  & 5000 & 47 & 329 & $75.5 \pm 324.3$ \\
+Obstacle\(\to\)stop (\textmu s) & 1000 & 22 & 113 & $29.1 \pm 19.6$ \\
+Telemetry (\textmu s/line)  & $2\!\times\!10^5$ & --- & --- & 1.86 \\
+Reassembly (\textmu s/line) & $2\!\times\!10^5$ & --- & --- & 1.01 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph*{Heartbeat}
+The heartbeat period was $150.0 \pm 0.6$\,ms both while idle and while
+driving, with a worst observed gap of 151.4\,ms. This leaves a margin of
+348.6\,ms against the 500\,ms deadman, so timer jitter in the app cannot by
+itself trigger a spurious stop. The resulting uplink load is only
+33\,B/s when idle and 47\,B/s while driving.
+
+\paragraph*{Input and safety reaction}
+A joystick direction change produced the corresponding \texttt{MOVE} write
+with a median of 47\,\textmu s (p99 329\,\textmu s); the maximum of
+13.9\,ms is attributed to garbage collection or scheduling. When a telemetry
+line reported a front obstacle at 12\,cm while driving forward, the app wrote
+\texttt{MOVE:S} with a median of 22\,\textmu s (p99 113\,\textmu s). Parsing a
+telemetry line, merging it and re-evaluating all safety rules costs
+1.86\,\textmu s. These figures are three to four orders of magnitude below the
+latencies of the BLE link itself, which are governed by the connection
+interval \cite{gomez2012ble,tosi2017ble} and are around 50\,ms in practical
+systems \cite{bidwe2025hybrid}. The application is therefore not the
+bottleneck in the control loop.
+
+\paragraph*{E-STOP behaviour}
+The \texttt{ESTOP} command was written 348\,\textmu s after the E-STOP call.
+An automated check confirmed the three reset rules of Section~IV: a reset
+within 1\,s was ignored, joystick input sent no \texttt{MOVE} while the stop
+was latched, and no \texttt{MOVE} was sent after a valid reset until new
+joystick input---matching the ISO~13850 requirement that a reset must not
+restart the machine \cite{iso13850}.
+
+\paragraph*{Functional tests}
+Twelve unit and widget tests cover protocol parsing, packet reassembly, the
+safety rules, rendering of every control, a joystick drag that must produce
+\texttt{MOVE:F} and then \texttt{MOVE:S} on release, and a joystick drag that
+must be blocked by a front obstacle. All tests pass.
+
+% ===========================================================================
+\section{Limitations and Future Work}
+\label{sec:limits}
+The evaluation is limited to the application side. End-to-end latency
+including the BLE radio, the firmware's stop time after link loss, and
+operation on a range of phones remain to be measured with the physical robot.
+No user study has been conducted; a comparison of the instrument display with
+a text display, using task time and NASA-TLX as in \cite{garcia2026touch}, is
+planned. The four-direction protocol does not support proportional or
+diagonal motion. The firmware's tilt and temperature readings are
+placeholders. BLE pairing and message authentication are not yet used, which
+matters given that teleoperation channels, including E-STOP, can be attacked
+\cite{bonaci2015secure}. Finally, the current APK uses a debug signing key, and
+Web Bluetooth is not available in every browser.
+
+% ===========================================================================
+\section{Conclusion}
+R3 Controller shows that a low-cost smartphone teleoperation interface can
+treat safety as a first-class design goal without extra hardware: a
+heartbeat/deadman pair, interlocks on both ends of the link and an
+ISO~13850-style latching E-STOP make loss of the phone or the link fail safe,
+while an instrument-style display and a spring-return joystick make the robot's
+state easy to read. The application adds tens of microseconds to the control
+path, far below BLE link latency. The source code, firmware skeleton, tests,
+benchmarks and builds are available at
+\url{https://github.com/madankumar16/r3-controller}.
+
+% ===========================================================================
+\begin{thebibliography}{00}
+
+\bibitem{abdeltwab2026crawler}
+A.~A. Abd~Eltwab and A.~Sameh, ``A modular, multi-sensor crawler robot for
+adaptive pipeline inspection: Design and experimental validation,''
+\emph{Sci. Rep.}, 2026, doi: 10.1038/s41598-025-32719-y.
+
+\bibitem{jeon2024inpipe}
+K.-W. Jeon \emph{et al.}, ``Development of an in-pipe inspection robot for
+large-diameter water pipes,'' \emph{Sensors}, vol.~24, no.~11, Art.~no.~3470,
+2024, doi: 10.3390/s24113470.
+
+\bibitem{muthugala2021raptor}
+M.~A.~V.~J. Muthugala \emph{et al.}, ``Raptor: A design of a drain inspection
+robot,'' \emph{Sensors}, vol.~21, no.~17, Art.~no.~5742, 2021,
+doi: 10.3390/s21175742.
+
+\bibitem{ma2025ili}
+Q.~Ma, W.~Liang, and P.~Zhou, ``A review on pipeline in-line inspection
+technologies,'' \emph{Sensors}, vol.~25, no.~15, Art.~no.~4873, 2025,
+doi: 10.3390/s25154873.
+
+\bibitem{chen2007teleop}
+J.~Y.~C. Chen, E.~C. Haas, and M.~J. Barnes, ``Human performance issues and
+user interface design for teleoperated robots,'' \emph{IEEE Trans. Syst.,
+Man, Cybern. C, Appl. Rev.}, vol.~37, no.~6, pp.~1231--1245, Nov. 2007,
+doi: 10.1109/TSMCC.2007.905819.
+
+\bibitem{rea2022still}
+D.~J. Rea and S.~H. Seo, ``Still not solved: A call for renewed focus on
+user-centered teleoperation interfaces,'' \emph{Front. Robot. AI}, vol.~9,
+Art.~no.~704225, 2022, doi: 10.3389/frobt.2022.704225.
+
+\bibitem{rottmann2020rosmobile}
+N.~Rottmann, N.~Studt, F.~Ernst, and E.~Rueckert, ``ROS-Mobile: An Android
+application for the Robot Operating System,'' 2020, arXiv:2011.02781.
+
+\bibitem{alvarado2024mobile}
+D.~Alvarado and S.~Asif, ``A framework for controlling multiple industrial
+robots using mobile applications,'' 2024, arXiv:2403.07639.
+
+\bibitem{chao2016simple}
+C.-T. Chao, M.-H. Chung, J.-S. Chiou, and C.-J. Wang, ``A simple interface
+for 3D position estimation of a mobile robot with single camera,''
+\emph{Sensors}, vol.~16, no.~4, Art.~no.~435, 2016, doi: 10.3390/s16040435.
+
+\bibitem{garcia2026touch}
+J.~J. Garc\'ia~C\'ardenas \emph{et al.}, ``Design and evaluation of a
+touchscreen-based teleoperation interface for robotic manipulators,'' in
+\emph{Proc. IEEE Int. Conf. Robot and Human Interactive Communication
+(RO-MAN)}, 2026, doi: 10.1109/RO-MAN72286.2026.11714783.
+
+\bibitem{gomez2012ble}
+C.~Gomez, J.~Oller, and J.~Paradells, ``Overview and evaluation of Bluetooth
+Low Energy: An emerging low-power wireless technology,'' \emph{Sensors},
+vol.~12, no.~9, pp.~11734--11753, 2012, doi: 10.3390/s120911734.
+
+\bibitem{tosi2017ble}
+J.~Tosi, F.~Taffoni, M.~Santacatterina, R.~Sannino, and D.~Formica,
+``Performance evaluation of Bluetooth Low Energy: A systematic review,''
+\emph{Sensors}, vol.~17, no.~12, Art.~no.~2898, 2017,
+doi: 10.3390/s17122898.
+
+\bibitem{bulic2019ble}
+P.~Buli\'{c}, G.~Kojek, and A.~Biasizzo, ``Data transmission efficiency in
+Bluetooth Low Energy versions,'' \emph{Sensors}, vol.~19, no.~17,
+Art.~no.~3746, 2019, doi: 10.3390/s19173746.
+
+\bibitem{bidwe2025hybrid}
+R.~Bidwe \emph{et al.}, ``A hybrid approach for real-time hand tracking using
+fiducial markers and inertial sensors,'' \emph{MethodsX}, 2025,
+doi: 10.1016/j.mex.2025.103609.
+
+\bibitem{webbluetooth}
+Web Bluetooth Community Group, ``Web Bluetooth,'' W3C Draft Community Group
+Report. [Online]. Available: \url{https://webbluetoothcg.github.io/web-bluetooth/}
+
+\bibitem{iso13850}
+\emph{Safety of Machinery---Emergency Stop Function---Principles for Design},
+ISO~13850:2015, International Organization for Standardization, 2015.
+
+\bibitem{calvo2021reliable}
+I.~Calvo \emph{et al.}, ``Reliable control applications with wireless
+communication technologies: Application to robotic systems,''
+\emph{Sensors}, vol.~21, no.~21, Art.~no.~7107, 2021,
+doi: 10.3390/s21217107.
+
+\bibitem{noh2026commstate}
+D.~Noh and H.-M. Lee, ``Probabilistic communication-state inference for
+agricultural robots under wireless degradation,'' \emph{Sensors}, vol.~26,
+no.~12, Art.~no.~3937, 2026, doi: 10.3390/s26123937.
+
+\bibitem{chandra2026avd}
+N.~Chandra, M.~Thareja, and B.~George, ``AVD: A multi-sensor teleoperated
+wheelchair platform with safety-aware control,'' 2026, arXiv:2611.20720.
+
+\bibitem{bonaci2015secure}
+T.~Bonaci \emph{et al.}, ``To make a robot secure: An experimental analysis of
+cyber security threats against teleoperated surgical robots,'' 2015,
+arXiv:1504.04339.
+
+\bibitem{flutter}
+Google, ``Flutter: Build apps for any screen.'' [Online]. Available:
+\url{https://flutter.dev}
+
+\bibitem{wasilewski2021flutter}
+K.~Wasilewski and W.~Zabierowski, ``A comparison of Java, Flutter and
+Kotlin/Native technologies for sensor data-driven applications,''
+\emph{Sensors}, vol.~21, no.~10, Art.~no.~3324, 2021,
+doi: 10.3390/s21103324.
+
+\bibitem{biornhansen2019anim}
+A.~Bi{\o}rn-Hansen, T.-M. Gr{\o}nli, and G.~Ghinea, ``Animations in
+cross-platform mobile applications: An evaluation of tools, metrics and
+performance,'' \emph{Sensors}, vol.~19, no.~9, Art.~no.~2081, 2019,
+doi: 10.3390/s19092081.
+
+\bibitem{nordicnus}
+Nordic Semiconductor, ``Nordic UART Service (NUS),'' nRF Connect SDK
+documentation. [Online]. Available: \url{https://docs.nordicsemi.com}
+
+\bibitem{bluetoothcore}
+Bluetooth SIG, \emph{Bluetooth Core Specification}, Version~5.4, 2023.
+
+\bibitem{abreu2021ultrasonic}
+D.~Abreu, J.~Toledo, B.~Codina, and A.~Su\'arez, ``Low-cost ultrasonic range
+improvements for an assistive device,'' \emph{Sensors}, vol.~21, no.~12,
+Art.~no.~4250, 2021, doi: 10.3390/s21124250.
+
+\bibitem{klimenda2021stopping}
+F.~Klimenda, R.~Cizek, M.~Pisarik, and J.~Sterba, ``Stopping the mobile
+robotic vehicle at a defined distance from the obstacle by means of an
+infrared distance sensor,'' \emph{Sensors}, vol.~21, no.~17, Art.~no.~5959,
+2021, doi: 10.3390/s21175959.
+
+\end{thebibliography}
+
+\end{document}
