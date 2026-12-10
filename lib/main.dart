@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-import 'robot/controller.dart';
+import 'robot/fleet.dart';
 import 'theme.dart';
 import 'ui/controller_screen.dart';
 
@@ -12,22 +13,24 @@ Future<void> main() async {
     DeviceOrientation.landscapeRight,
   ]);
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-  runApp(const R3App());
+  // Locked robots are restored (and reconnected) as soon as the app starts.
+  final prefs = await SharedPreferences.getInstance();
+  runApp(R3App(fleet: Fleet(prefs)));
 }
 
 class R3App extends StatefulWidget {
-  const R3App({super.key});
+  const R3App({super.key, required this.fleet});
+
+  final Fleet fleet;
 
   @override
   State<R3App> createState() => _R3AppState();
 }
 
 class _R3AppState extends State<R3App> {
-  final _controller = RobotController();
-
   @override
   void dispose() {
-    _controller.dispose();
+    widget.fleet.dispose();
     super.dispose();
   }
 
@@ -37,7 +40,7 @@ class _R3AppState extends State<R3App> {
       title: 'R3 Controller',
       debugShowCheckedModeBanner: false,
       theme: buildR3Theme(),
-      home: ControllerScreen(controller: _controller),
+      home: ControllerScreen(fleet: widget.fleet),
     );
   }
 }

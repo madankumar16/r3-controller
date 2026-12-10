@@ -33,6 +33,8 @@ class TimedLink implements RobotLink {
   @override
   Stream<String> get lines => _lines.stream;
   @override
+  SavedDevice? get saved => null;
+  @override
   Future<void> send(String line) async {
     sent.add((clock.elapsedMicroseconds, line));
     onSend?.call(line);

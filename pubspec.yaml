@@ -1,7 +1,7 @@
 name: r3_controller
 description: Landscape BLE joystick controller for the R3 inspection robot.
 publish_to: "none"
-version: 1.1.0+2
+version: 1.2.0+3
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -10,7 +10,9 @@ dependencies:
   flutter:
     sdk: flutter
   # Pinned to 1.x: the connect()/write() API used in lib/robot/robot_link.dart.
+  flutter_blue_classic: 0.1.1
   flutter_blue_plus: ^1.35.0
+  shared_preferences: ^2.5.6
 
 dev_dependencies:
   flutter_test:

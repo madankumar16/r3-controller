@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../robot/controller.dart';
+import '../robot/fleet.dart';
 import '../robot/protocol.dart';
 import '../robot/robot_link.dart';
 import '../robot/safety.dart';
@@ -12,9 +13,24 @@ import '../theme.dart';
 /// The centre "instrument" display: a glowing LCD with seven-segment speed,
 /// a parking-sensor style proximity view, tilt and temperature gauges.
 class DigitalScreen extends StatelessWidget {
-  const DigitalScreen({super.key, required this.controller});
+  const DigitalScreen({
+    super.key,
+    required this.controller,
+    this.tag = 'A',
+    this.locked = false,
+    this.reconnecting = false,
+    this.peer,
+  });
 
   final RobotController controller;
+
+  /// Which robot is shown (A or B).
+  final String tag;
+  final bool locked;
+  final bool reconnecting;
+
+  /// The other robot, shown as a mini status in BOTH mode.
+  final RobotSlot? peer;
 
   @override
   Widget build(BuildContext context) {
@@ -47,7 +63,19 @@ class DigitalScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SizedBox(height: u * 9, child: _StatusBar(c: c, u: u, battery: t.battery, batteryStatus: s.battery)),
+              SizedBox(
+                height: u * 9,
+                child: _StatusBar(
+                  c: c,
+                  u: u,
+                  battery: t.battery,
+                  batteryStatus: s.battery,
+                  tag: tag,
+                  locked: locked,
+                  reconnecting: reconnecting,
+                  peer: peer,
+                ),
+              ),
               SizedBox(height: u * 1.5),
               Container(height: 1, color: R3Colors.lcdDim),
               Expanded(
@@ -113,12 +141,25 @@ TextStyle _lcdText(double size, {Color color = R3Colors.lcd, double spacing = 0.
 // ---------------------------------------------------------------------------
 
 class _StatusBar extends StatelessWidget {
-  const _StatusBar({required this.c, required this.u, required this.battery, required this.batteryStatus});
+  const _StatusBar({
+    required this.c,
+    required this.u,
+    required this.battery,
+    required this.batteryStatus,
+    required this.tag,
+    required this.locked,
+    required this.reconnecting,
+    required this.peer,
+  });
 
   final RobotController c;
   final double u;
   final int? battery;
   final SensorStatus batteryStatus;
+  final String tag;
+  final bool locked;
+  final bool reconnecting;
+  final RobotSlot? peer;
 
   @override
   Widget build(BuildContext context) {
@@ -126,14 +167,38 @@ class _StatusBar extends StatelessWidget {
     final name = switch (c.linkState) {
       LinkState.connected => (c.robotName ?? '').toUpperCase(),
       LinkState.connecting => 'LINKING',
-      LinkState.disconnected => 'NO LINK',
+      LinkState.disconnected => reconnecting ? 'RECONNECTING' : 'NO LINK',
     };
     final fs = u * 5.2;
+    final p = peer;
     return Row(
       children: [
-        Icon(linked ? Icons.bluetooth_connected : Icons.bluetooth_disabled,
-            size: u * 6.5, color: linked ? R3Colors.lcd : R3Colors.lcdDim),
-        SizedBox(width: u * 1.5),
+        // Robot tag (A / B); a small lock when the robot is locked.
+        Container(
+          padding: EdgeInsets.symmetric(horizontal: u * 1.6, vertical: u * 0.4),
+          decoration: BoxDecoration(
+            color: R3Colors.lcd.withAlpha(0x22),
+            borderRadius: BorderRadius.circular(u * 1.5),
+            border: Border.all(color: R3Colors.lcd.withAlpha(0x88)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(tag, style: _lcdText(fs)),
+              if (locked) ...[
+                SizedBox(width: u * 0.8),
+                Icon(Icons.lock, size: u * 4.2, color: R3Colors.lcd),
+              ],
+            ],
+          ),
+        ),
+        SizedBox(width: u * 2),
+        // In BOTH mode the peer strip needs the room; the name stays readable.
+        if (p == null) ...[
+          Icon(linked ? Icons.bluetooth_connected : Icons.bluetooth_disabled,
+              size: u * 6.5, color: linked ? R3Colors.lcd : R3Colors.lcdDim),
+          SizedBox(width: u * 1.5),
+        ],
         // Name + signal take the free space; light and battery stay right.
         Expanded(
           child: Row(
@@ -144,11 +209,29 @@ class _StatusBar extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: _lcdText(fs, color: linked ? R3Colors.lcd : R3Colors.lcdWarn)),
               ),
-              SizedBox(width: u * 2.5),
-              CustomPaint(size: Size(u * 7, u * 5.5), painter: _SignalPainter(linked ? c.rssi : null)),
+              if (p == null) ...[
+                SizedBox(width: u * 2.5),
+                CustomPaint(size: Size(u * 7, u * 5.5), painter: _SignalPainter(linked ? c.rssi : null)),
+              ],
             ],
           ),
         ),
+        // In BOTH mode: the other robot's link and battery, tap screen to swap.
+        if (p != null) ...[
+          SizedBox(width: u * 1.5),
+          Icon(Icons.swap_horiz, size: u * 5.5, color: R3Colors.lcd.withAlpha(0xAA)),
+          SizedBox(width: u * 0.8),
+          Text(p.label,
+              style: _lcdText(fs * 0.85,
+                  color: p.controller.isConnected ? R3Colors.lcd : R3Colors.lcdDim)),
+          SizedBox(width: u * 0.8),
+          SevenSegment(
+            text: _digits(p.controller.telemetryFresh ? p.controller.telemetry.battery : null, 3),
+            height: u * 4.2,
+            color: p.controller.isConnected ? R3Colors.lcd : R3Colors.lcdDim,
+          ),
+          SizedBox(width: u * 3),
+        ],
         Icon(Icons.lightbulb, size: u * 6, color: c.light ? R3Colors.lcdWarn : R3Colors.lcdDim,
             shadows: c.light ? const [Shadow(color: R3Colors.lcdWarn, blurRadius: 10)] : null),
         SizedBox(width: u * 3),
@@ -157,7 +240,9 @@ class _StatusBar extends StatelessWidget {
           painter: _BatteryPainter(battery, _statusColor(batteryStatus == SensorStatus.unknown ? SensorStatus.ok : batteryStatus)),
         ),
         SizedBox(width: u * 1.5),
-        Text(battery == null ? '--%' : '$battery%', style: _lcdText(fs)),
+        SevenSegment(text: _digits(battery, 3), height: u * 5),
+        SizedBox(width: u * 0.6),
+        Text('%', style: _lcdText(fs * 0.8)),
       ],
     );
   }
@@ -238,7 +323,13 @@ class _Gauges extends StatelessWidget {
           ),
         ),
         SizedBox(height: u * 1.5),
-        Text('TILT ${tilt == null ? '--' : '$tilt°'}', style: _lcdText(u * 4.6, color: _statusColor(tiltStatus == SensorStatus.unknown ? SensorStatus.ok : tiltStatus))),
+        _Reading(
+          u: u,
+          label: 'TILT',
+          digits: _digits(tilt?.abs(), 2),
+          unit: '°',
+          color: _statusColor(tiltStatus == SensorStatus.unknown ? SensorStatus.ok : tiltStatus),
+        ),
         SizedBox(height: u * 4),
         Row(
           children: [
@@ -252,11 +343,54 @@ class _Gauges extends StatelessWidget {
           ],
         ),
         SizedBox(height: u * 1.5),
-        Text(temp == null ? '--°C' : '$temp°C', style: _lcdText(u * 4.6, color: _statusColor(tempStatus == SensorStatus.unknown ? SensorStatus.ok : tempStatus))),
+        _Reading(
+          u: u,
+          label: 'TEMP',
+          digits: _digits(temp, 2),
+          unit: '°C',
+          color: _statusColor(tempStatus == SensorStatus.unknown ? SensorStatus.ok : tempStatus),
+        ),
         SizedBox(height: u * 2),
       ],
     );
   }
+}
+
+/// Right-aligned digits for the seven-segment display; '-' when unknown.
+String _digits(int? v, int width) =>
+    v == null ? '-' * math.min(width, 2) : v.clamp(0, 999).toString().padLeft(width);
+
+/// "LABEL 88 unit" with the number in seven-segment digits.
+class _Reading extends StatelessWidget {
+  const _Reading({
+    required this.u,
+    required this.label,
+    required this.digits,
+    required this.unit,
+    required this.color,
+  });
+
+  final double u;
+  final String label;
+  final String digits;
+  final String unit;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text(label, style: _lcdText(u * 3.8, color: color.withAlpha(0xBB), spacing: 0.2)),
+            SizedBox(width: u * 1.5),
+            SevenSegment(text: digits, height: u * 6.5, color: color),
+            SizedBox(width: u * 0.6),
+            Text(unit, style: _lcdText(u * 4, color: color)),
+          ],
+        ),
+      );
 }
 
 class _Ticker extends StatelessWidget {
@@ -312,6 +446,13 @@ class SevenSegment extends StatelessWidget {
   }
 }
 
+// Bits: a=top, b=top-right, c=bottom-right, d=bottom, e=bottom-left,
+// f=top-left, g=middle.
+const _segmentMap = {
+  '0': 0x3F, '1': 0x06, '2': 0x5B, '3': 0x4F, '4': 0x66,
+  '5': 0x6D, '6': 0x7D, '7': 0x07, '8': 0x7F, '9': 0x6F, '-': 0x40, ' ': 0x00,
+};
+
 class _SevenSegmentPainter extends CustomPainter {
   _SevenSegmentPainter(this.text, this.digitW, this.gap, this.color);
 
@@ -320,19 +461,29 @@ class _SevenSegmentPainter extends CustomPainter {
   final double gap;
   final Color color;
 
-  // Bits: a=top, b=top-right, c=bottom-right, d=bottom, e=bottom-left,
-  // f=top-left, g=middle.
-  static const _map = {
-    '0': 0x3F, '1': 0x06, '2': 0x5B, '3': 0x4F, '4': 0x66,
-    '5': 0x6D, '6': 0x7D, '7': 0x07, '8': 0x7F, '9': 0x6F, '-': 0x40, ' ': 0x00,
-  };
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final h = size.height;
+  void paint(Canvas canvas, Size size) =>
+      paintSevenSegment(canvas, Offset.zero, text, size.height, color, digitW: digitW, gap: gap);
+
+  @override
+  bool shouldRepaint(_SevenSegmentPainter old) =>
+      old.text != text || old.color != color || old.digitW != digitW;
+}
+
+/// Width of [text] drawn by [paintSevenSegment] at height [h].
+double sevenSegmentWidth(String text, double h) =>
+    text.length * h * 0.56 + (text.length - 1) * h * 0.14;
+
+/// Draws [text] as glowing seven-segment digits with its top-left at [origin].
+/// Usable from any painter.
+void paintSevenSegment(Canvas canvas, Offset origin, String text, double h, Color color,
+    {double? digitW, double? gap}) {
+  {
+    final w = digitW ?? h * 0.56;
+    final gp = gap ?? h * 0.14;
     final t = h * 0.11;
     final g = t * 0.22;
-    final w = digitW;
     final on = Paint()..color = color;
     final glow = Paint()
       ..color = color.withAlpha(0x88)
@@ -371,9 +522,9 @@ class _SevenSegmentPainter extends CustomPainter {
     ];
 
     for (var i = 0; i < text.length; i++) {
-      final bits = _map[text[i]] ?? 0;
+      final bits = _segmentMap[text[i]] ?? 0;
       canvas.save();
-      canvas.translate(i * (w + gap), 0);
+      canvas.translate(origin.dx + i * (w + gp), origin.dy);
       // Slight italic slant, like a real LCD.
       canvas.transform(Matrix4Values.skewX(-0.08));
       canvas.translate(h * 0.04, 0);
@@ -389,10 +540,6 @@ class _SevenSegmentPainter extends CustomPainter {
       canvas.restore();
     }
   }
-
-  @override
-  bool shouldRepaint(_SevenSegmentPainter old) =>
-      old.text != text || old.color != color || old.digitW != digitW;
 }
 
 /// Column-major 4x4 matrix values for a horizontal skew.
@@ -640,19 +787,21 @@ class _ProximityPainter extends CustomPainter {
             ..color = on ? color : R3Colors.lcdDim,
         );
       }
-      // Distance readout beyond the arcs.
-      final label = TextPainter(
-        text: TextSpan(
-          text: cm == null ? '--' : '${cm}cm',
-          style: _lcdText(bodyH * 0.2, color: cm == null ? R3Colors.lcdDim : color),
-        ),
+      // Distance readout beyond the arcs, in seven-segment digits + "cm".
+      final digitH = bodyH * 0.27;
+      final txt = cm == null ? '--' : cm.clamp(0, 999).toString();
+      final col = cm == null ? R3Colors.lcdDim : color;
+      final unit = TextPainter(
+        text: TextSpan(text: 'cm', style: _lcdText(digitH * 0.6, color: col)),
         textDirection: TextDirection.ltr,
       )..layout();
-      final dy = bodyW * 0.42 + (_bars + 1) * gap + label.height * 0.2;
-      final pos = isFront
-          ? anchor - Offset(label.width / 2, dy + label.height * 0.6)
-          : anchor + Offset(-label.width / 2, dy - label.height * 0.4);
-      label.paint(canvas, pos);
+      final totalW = sevenSegmentWidth(txt, digitH) + digitH * 0.15 + unit.width;
+      final dy = bodyW * 0.42 + (_bars + 1) * gap;
+      final top = isFront ? anchor.dy - dy - digitH * 1.05 : anchor.dy + dy - digitH * 0.15;
+      final left = anchor.dx - totalW / 2;
+      paintSevenSegment(canvas, Offset(left, top), txt, digitH, col);
+      unit.paint(canvas,
+          Offset(left + sevenSegmentWidth(txt, digitH) + digitH * 0.15, top + digitH - unit.height));
     }
 
     arcs(true, front, frontStatus);

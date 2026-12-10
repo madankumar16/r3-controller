@@ -52,6 +52,7 @@ class RobotController extends ChangeNotifier {
   LinkState get linkState => _link?.state.value ?? LinkState.disconnected;
   bool get isConnected => linkState == LinkState.connected;
   String? get robotName => _link?.name;
+  SavedDevice? get device => _link?.saved;
   int? get rssi => _link?.rssi.value;
 
   Telemetry get telemetry => _telemetry;
@@ -265,10 +266,17 @@ class RobotController extends ChangeNotifier {
     _notify();
   }
 
-  void toggleLight() {
-    _light = !_light;
-    _send(Cmd.light(_light));
+  void toggleLight() => setLight(!_light);
+
+  void setLight(bool on) {
+    if (_light == on) return;
+    _light = on;
+    _send(Cmd.light(on));
     _notify();
+  }
+
+  void setManual(bool manual) {
+    if (_manual != manual) toggleManual();
   }
 
   void setHorn(bool on) {

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../robot/controller.dart';
-import '../robot/protocol.dart';
+import '../robot/fleet.dart';
 import '../robot/robot_link.dart';
 import '../theme.dart';
 import 'connect_dialog.dart';
@@ -9,19 +9,19 @@ import 'digital_screen.dart';
 import 'joystick.dart';
 import 'widgets.dart';
 
-/// White landscape layout: joystick on the left, digital screen in the
-/// middle, control buttons and E-STOP on the right.
+/// Minimal landscape layout: joystick | digital screen | controls, with an
+/// A · B · BOTH selector for driving one or two robots.
 class ControllerScreen extends StatelessWidget {
-  const ControllerScreen({super.key, required this.controller});
+  const ControllerScreen({super.key, required this.fleet});
 
-  final RobotController controller;
+  final Fleet fleet;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
         child: ListenableBuilder(
-          listenable: controller,
+          listenable: fleet.listenable,
           builder: (context, _) => LayoutBuilder(
             builder: (context, box) => _layout(context, box),
           ),
@@ -31,61 +31,54 @@ class ControllerScreen extends StatelessWidget {
   }
 
   Widget _layout(BuildContext context, BoxConstraints box) {
-    final c = controller;
+    final f = fleet;
     final w = box.maxWidth;
     final h = box.maxHeight;
-    final edge = w * 0.022;
-    final gap = w * 0.016;
-    final vGap = h * 0.025;
+    final edge = w * 0.024;
+    final gap = w * 0.018;
+    final vGap = h * 0.03;
     final headerH = h * 0.1;
 
-    Widget gapW([double k = 1]) => SizedBox(width: gap * k);
-    Widget gapH([double k = 1]) => SizedBox(height: vGap * k);
-
     return Padding(
-      padding: EdgeInsets.fromLTRB(edge, vGap * 1.2, edge, vGap * 1.4),
+      padding: EdgeInsets.fromLTRB(edge, vGap * 1.1, edge, vGap * 1.3),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // ---- Header ----
           SizedBox(
             height: headerH,
             child: Row(
               children: [
-                Container(
-                  width: headerH * 0.32,
-                  height: headerH * 0.32,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: c.isConnected ? R3Colors.accent : R3Colors.border,
-                  ),
-                ),
-                SizedBox(width: headerH * 0.25),
-                Expanded(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      'INSPECTION ROBOT · R3',
+                Text.rich(
+                  TextSpan(children: [
+                    TextSpan(
+                      text: 'R3',
                       style: TextStyle(
-                        color: R3Colors.text,
-                        fontWeight: FontWeight.w800,
-                        fontSize: headerH * 0.4,
-                        letterSpacing: headerH * 0.08,
-                      ),
+                          fontWeight: FontWeight.w900,
+                          fontSize: headerH * 0.46,
+                          color: R3Colors.text),
                     ),
-                  ),
+                    TextSpan(
+                      text: '  CONTROL',
+                      style: TextStyle(
+                          fontWeight: FontWeight.w500,
+                          fontSize: headerH * 0.26,
+                          letterSpacing: headerH * 0.06,
+                          color: R3Colors.textDim),
+                    ),
+                  ]),
                 ),
+                const Spacer(),
+                TargetSelector(fleet: f, height: headerH * 0.9),
+                const Spacer(),
                 ConnectionBadge(
-                  state: c.linkState,
-                  height: headerH,
-                  onTap: () => _onBadgeTap(context),
+                  slot: f.viewed,
+                  height: headerH * 0.9,
+                  onTap: () => showConnectDialog(context, f, f.viewed),
                 ),
               ],
             ),
           ),
-          gapH(1.2),
-          // ---- Main ----
+          SizedBox(height: vGap * 1.2),
           Expanded(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -96,19 +89,29 @@ class ControllerScreen extends StatelessWidget {
                     child: AspectRatio(
                       aspectRatio: 1,
                       child: R3Joystick(
-                        enabled: c.canDrive,
-                        active: c.activeDirection,
-                        blocked: c.canDrive
-                            ? Direction.values.where(c.isBlocked).toSet()
-                            : const {},
-                        onChanged: c.steer,
+                        enabled: f.canDrive,
+                        active: f.activeDirection,
+                        blocked: f.blocked,
+                        onChanged: f.steer,
                       ),
                     ),
                   ),
                 ),
-                gapW(),
-                Expanded(flex: 47, child: DigitalScreen(controller: c)),
-                gapW(1.4),
+                SizedBox(width: gap),
+                Expanded(
+                  flex: 47,
+                  child: GestureDetector(
+                    onTap: f.target == Target.both ? f.toggleView : null,
+                    child: DigitalScreen(
+                      controller: f.view,
+                      tag: f.viewed.label,
+                      locked: f.viewed.locked,
+                      reconnecting: f.viewed.reconnecting,
+                      peer: f.target == Target.both ? f.other : null,
+                    ),
+                  ),
+                ),
+                SizedBox(width: gap * 1.3),
                 Expanded(flex: 24, child: _controls(context, gap)),
               ],
             ),
@@ -119,7 +122,9 @@ class ControllerScreen extends StatelessWidget {
   }
 
   Widget _controls(BuildContext context, double gap) {
-    final c = controller;
+    final f = fleet;
+    final v = f.view;
+    final connected = f.anyConnected;
     Widget row(Widget a, Widget b) => Expanded(
           flex: 10,
           child: Row(
@@ -134,13 +139,13 @@ class ControllerScreen extends StatelessWidget {
         row(
           R3TapButton(
             label: 'SPD −',
-            onTap: c.speedDown,
-            enabled: c.speed > RobotController.minSpeed,
+            onTap: f.speedDown,
+            enabled: v.speed > RobotController.minSpeed,
           ),
           R3TapButton(
             label: 'SPD +',
-            onTap: c.speedUp,
-            enabled: c.speed < RobotController.maxSpeed,
+            onTap: f.speedUp,
+            enabled: v.speed < RobotController.maxSpeed,
           ),
         ),
         spacer,
@@ -148,43 +153,43 @@ class ControllerScreen extends StatelessWidget {
           R3TapButton(
             label: 'LIGHT',
             icon: Icons.lightbulb_outline,
-            onTap: c.toggleLight,
-            active: c.light,
-            enabled: c.isConnected,
+            onTap: f.toggleLight,
+            active: v.light,
+            enabled: connected,
           ),
           R3TapButton(
             label: 'HORN',
             icon: Icons.campaign_outlined,
-            onHoldStart: () => c.setHorn(true),
-            onHoldEnd: () => c.setHorn(false),
-            active: c.horn,
-            enabled: c.isConnected && !c.estop,
+            onHoldStart: () => f.setHorn(true),
+            onHoldEnd: () => f.setHorn(false),
+            active: v.horn,
+            enabled: connected && !f.estop,
           ),
         ),
         spacer,
         row(
           R3TapButton(
             label: 'MANUAL',
-            onTap: c.toggleManual,
-            active: c.manual,
-            enabled: !c.estop,
+            onTap: f.toggleManual,
+            active: v.manual,
+            enabled: !f.estop,
           ),
           R3TapButton(
-            label: c.testPhase == TestPhase.running ? 'TESTING' : 'TEST',
+            label: v.testPhase == TestPhase.running ? 'TESTING' : 'TEST',
             icon: Icons.sensors,
-            onTap: c.runTest,
-            enabled: c.isConnected && !c.estop && c.testPhase != TestPhase.running,
+            onTap: f.runTest,
+            enabled: connected && !f.estop && v.testPhase != TestPhase.running,
           ),
         ),
         SizedBox(height: gap),
         Expanded(
           flex: 14,
-          child: c.estop
+          child: f.estop
               ? R3TapButton(
                   key: const ValueKey('estop-reset'),
                   label: 'HOLD TO RESET',
                   fill: R3Colors.alertDark,
-                  onConfirm: c.resetEmergencyStop,
+                  onConfirm: f.resetEmergencyStop,
                   onTap: () => _resetHint(context),
                 )
               : R3TapButton(
@@ -193,45 +198,177 @@ class ControllerScreen extends StatelessWidget {
                   icon: Icons.front_hand,
                   fill: R3Colors.alert,
                   fireOnDown: true,
-                  onTap: c.emergencyStop,
+                  onTap: f.emergencyStop,
                 ),
         ),
       ],
     );
   }
 
-  Future<void> _onBadgeTap(BuildContext context) async {
-    switch (controller.linkState) {
-      case LinkState.connecting:
-        return;
-      case LinkState.disconnected:
-        await showConnectDialog(context, controller);
-      case LinkState.connected:
-        final ok = await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('Disconnect?'),
-            content: Text('Stop and disconnect from ${controller.robotName}.'),
-            actions: [
-              TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text('CANCEL')),
-              TextButton(
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: const Text('DISCONNECT')),
-            ],
-          ),
-        );
-        if (ok == true) await controller.disconnect();
-    }
-  }
-
   void _resetHint(BuildContext context) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(const SnackBar(
-        content: Text('Hold for 1 second to clear the E-STOP.'),
+        content: Text('Hold for 1 second to clear the E-STOP (both robots).'),
         duration: Duration(seconds: 2),
       ));
+  }
+}
+
+/// Segmented A · B · BOTH control with a live status dot per robot.
+class TargetSelector extends StatelessWidget {
+  const TargetSelector({super.key, required this.fleet, required this.height});
+
+  final Fleet fleet;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget seg(Target t, String label, List<RobotSlot> slots) {
+      final selected = fleet.target == t;
+      final fg = selected ? Colors.white : R3Colors.text;
+      return GestureDetector(
+        onTap: () => fleet.setTarget(t),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: EdgeInsets.symmetric(horizontal: height * 0.42),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? R3Colors.text : Colors.transparent,
+            borderRadius: BorderRadius.circular(height / 2),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(label,
+                  style: TextStyle(
+                      color: fg,
+                      fontWeight: FontWeight.w800,
+                      fontSize: height * 0.3,
+                      letterSpacing: height * 0.03)),
+              for (final s in slots) ...[
+                SizedBox(width: height * 0.12),
+                _StatusDot(slot: s, size: height * 0.16),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      height: height,
+      padding: EdgeInsets.all(height * 0.08),
+      decoration: BoxDecoration(
+        color: R3Colors.surface,
+        borderRadius: BorderRadius.circular(height / 2),
+        border: Border.all(color: R3Colors.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          seg(Target.a, 'A', [fleet.a]),
+          seg(Target.b, 'B', [fleet.b]),
+          seg(Target.both, 'BOTH', const []),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusDot extends StatelessWidget {
+  const _StatusDot({required this.slot, required this.size});
+
+  final RobotSlot slot;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = slot.controller.isConnected
+        ? R3Colors.accent
+        : slot.reconnecting || slot.locked
+            ? R3Colors.warn
+            : const Color(0xFFC3C8CF);
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(shape: BoxShape.circle, color: c),
+    );
+  }
+}
+
+/// Connection chip for the robot currently on screen.
+class ConnectionBadge extends StatelessWidget {
+  const ConnectionBadge({
+    super.key,
+    required this.slot,
+    required this.height,
+    required this.onTap,
+  });
+
+  final RobotSlot slot;
+  final double height;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = slot.controller;
+    final connected = c.linkState == LinkState.connected;
+    final label = connected
+        ? (c.robotName ?? '').toUpperCase()
+        : slot.reconnecting
+            ? 'RECONNECTING'
+            : slot.locked
+                ? 'WAITING'
+                : 'CONNECT ${slot.label}';
+    final color = connected
+        ? R3Colors.accent
+        : slot.locked
+            ? R3Colors.warn
+            : R3Colors.text;
+    final fs = height * 0.28;
+    return GestureDetector(
+      onTap: onTap,
+      child: SizedBox(
+        height: height,
+        child: R3Surface(
+          radius: height / 2,
+          fill: connected ? R3Colors.accentSoft : null,
+          borderColor: connected ? R3Colors.accent : null,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: height * 0.4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  connected ? Icons.bluetooth_connected : Icons.bluetooth,
+                  size: height * 0.4,
+                  color: color,
+                ),
+                SizedBox(width: height * 0.14),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: height * 4.2),
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: color,
+                      fontSize: fs,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: fs * 0.08,
+                    ),
+                  ),
+                ),
+                if (slot.locked) ...[
+                  SizedBox(width: height * 0.12),
+                  Icon(Icons.lock, size: height * 0.32, color: color),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

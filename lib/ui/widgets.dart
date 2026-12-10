@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../robot/robot_link.dart';
 import '../theme.dart';
 
 /// Soft white card that every control sits on.
@@ -181,59 +180,6 @@ class _R3TapButtonState extends State<R3TapButton> {
             ),
           );
         }),
-      ),
-    );
-  }
-}
-
-class ConnectionBadge extends StatelessWidget {
-  const ConnectionBadge({
-    super.key,
-    required this.state,
-    required this.height,
-    required this.onTap,
-  });
-
-  final LinkState state;
-  final double height;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final (label, icon, color) = switch (state) {
-      LinkState.connected => ('CONNECTED', Icons.bluetooth_connected, R3Colors.accent),
-      LinkState.connecting => ('CONNECTING', Icons.bluetooth_searching, R3Colors.warn),
-      LinkState.disconnected => ('CONNECT', Icons.bluetooth, R3Colors.text),
-    };
-    final fs = height * 0.3;
-    return GestureDetector(
-      onTap: onTap,
-      child: SizedBox(
-        height: height,
-        child: R3Surface(
-          radius: height / 2,
-          fill: state == LinkState.connected ? R3Colors.accentSoft : null,
-          borderColor: state == LinkState.connected ? R3Colors.accent : null,
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: height * 0.42),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: height * 0.42, color: color),
-                SizedBox(width: height * 0.15),
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: color,
-                    fontSize: fs,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: fs * 0.12,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

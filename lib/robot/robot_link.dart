@@ -3,11 +3,48 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_blue_classic/flutter_blue_classic.dart' as classic;
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
 import 'protocol.dart';
 
 enum LinkState { disconnected, connecting, connected }
+
+enum LinkKind { ble, classic, demo }
+
+/// Enough to find and reopen a robot later (used by the device lock).
+class SavedDevice {
+  const SavedDevice(this.kind, this.id, this.name);
+
+  final LinkKind kind;
+  final String id; // BLE remote id, classic MAC address, or demo name
+  final String name;
+
+  bool sameAs(SavedDevice other) => other.kind == kind && other.id == id;
+
+  String encode() => jsonEncode({'k': kind.name, 'id': id, 'n': name});
+
+  static SavedDevice? decode(String? raw) {
+    if (raw == null) return null;
+    try {
+      final m = jsonDecode(raw) as Map<String, dynamic>;
+      return SavedDevice(
+        LinkKind.values.byName(m['k'] as String),
+        m['id'] as String,
+        m['n'] as String,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+/// Reopens a previously saved robot.
+Future<RobotLink> openSaved(SavedDevice d) async => switch (d.kind) {
+      LinkKind.ble => await BleRobotLink.connect(BluetoothDevice.fromId(d.id)),
+      LinkKind.classic => await ClassicRobotLink.connect(d.id, d.name),
+      LinkKind.demo => DemoRobotLink(name: d.name),
+    };
 
 /// A line-based connection to a robot.
 abstract class RobotLink {
@@ -15,8 +52,82 @@ abstract class RobotLink {
   ValueListenable<LinkState> get state;
   ValueListenable<int?> get rssi;
   Stream<String> get lines;
+
+  /// How to reopen this robot, or null if it cannot be saved.
+  SavedDevice? get saved;
   Future<void> send(String line);
   Future<void> disconnect();
+}
+
+// ---------------------------------------------------------------------------
+// Classic Bluetooth (SPP serial) - HC-05 / HC-06 and similar. Android only.
+
+final classicBluetooth = classic.FlutterBlueClassic(usesFineLocation: false);
+
+bool get classicSupported =>
+    !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+class ClassicRobotLink implements RobotLink {
+  ClassicRobotLink._(this._conn, this.name, this.address) {
+    final assembler = LineAssembler(_lines.add);
+    _sub = _conn.input?.listen(
+      assembler.add,
+      onDone: _markDisconnected,
+      onError: (Object _) => _markDisconnected(),
+    );
+  }
+
+  /// Opens an SPP serial connection. The module should be paired first
+  /// (HC-05 / HC-06 PIN is usually 1234 or 0000).
+  static Future<ClassicRobotLink> connect(String address, String name) async {
+    final conn = await classicBluetooth.connect(address);
+    if (conn == null || !conn.isConnected) {
+      throw StateError('Could not open a serial link to '
+          '${name.isEmpty ? address : name}. Pair it in Android Bluetooth '
+          'settings first (PIN is usually 1234).');
+    }
+    return ClassicRobotLink._(conn, name.isEmpty ? address : name, address);
+  }
+
+  final classic.BluetoothConnection _conn;
+  final String address;
+  @override
+  final String name;
+  final _state = ValueNotifier(LinkState.connected);
+  final _rssi = ValueNotifier<int?>(null);
+  final _lines = StreamController<String>.broadcast();
+  StreamSubscription<dynamic>? _sub;
+
+  @override
+  ValueListenable<LinkState> get state => _state;
+  @override
+  ValueListenable<int?> get rssi => _rssi;
+  @override
+  Stream<String> get lines => _lines.stream;
+  @override
+  SavedDevice get saved => SavedDevice(LinkKind.classic, address, name);
+
+  void _markDisconnected() => _state.value = LinkState.disconnected;
+
+  @override
+  Future<void> send(String line) async {
+    if (_state.value != LinkState.connected) return;
+    try {
+      _conn.writeString('$line\n');
+    } catch (e) {
+      debugPrint('Classic write failed: $e');
+      _markDisconnected();
+    }
+  }
+
+  @override
+  Future<void> disconnect() async {
+    await _sub?.cancel();
+    _markDisconnected();
+    try {
+      await _conn.close();
+    } catch (_) {}
+  }
 }
 
 abstract final class RobotUuids {
@@ -28,10 +139,50 @@ abstract final class RobotUuids {
   static final hm10Service = Guid('FFE0');
   static final hm10Char = Guid('FFE1');
 
+  // Other common BLE serial ("transparent UART") modules.
+  static final microchipUart = Guid('49535343-FE7D-4AE5-8FA9-9FAFD205E455'); // RN4870/1, BM70/71, ISSC
+  static final blunoUart = Guid('DFB0'); // DFRobot Bluno
+  static final lairdVsp = Guid('569A1101-B87F-490C-92CB-11BA5EA5167C'); // Laird Virtual Serial Port
+  static final ubloxSps = Guid('2456E1B9-26E2-8F83-E744-F34F01E9D701'); // u-blox Serial Port Service
+
+  /// Services a browser must be told about up front (Web Bluetooth).
+  static List<Guid> get uartServices =>
+      [nusService, hm10Service, microchipUart, blunoUart, lairdVsp, ubloxSps];
+
+  // Standard services that never carry the robot's data stream.
+  static final _standard = [
+    Guid('1800'), Guid('1801'), Guid('180A'), Guid('180F'), Guid('1805'),
+  ];
+
   static bool same(Guid a, Guid b) =>
       a.str128.toLowerCase() == b.str128.toLowerCase();
 
-  static bool isRobotService(Guid g) => same(g, nusService) || same(g, hm10Service);
+  static bool isRobotService(Guid g) => uartServices.any((s) => same(g, s));
+
+  static bool isStandard(Guid g) => _standard.any((s) => same(g, s));
+}
+
+bool _canWrite(BluetoothCharacteristic c) =>
+    c.properties.write || c.properties.writeWithoutResponse;
+
+bool _canNotify(BluetoothCharacteristic c) =>
+    c.properties.notify || c.properties.indicate;
+
+/// Picks a write and a notify characteristic on a device with no known UART
+/// service. Prefers one service that has both; skips standard GATT services.
+(BluetoothCharacteristic?, BluetoothCharacteristic?) pickGenericUart(
+    List<BluetoothService> services) {
+  BluetoothCharacteristic? anyWrite;
+  BluetoothCharacteristic? anyNotify;
+  for (final s in services) {
+    if (RobotUuids.isStandard(s.uuid)) continue;
+    final w = s.characteristics.where(_canWrite).firstOrNull;
+    final n = s.characteristics.where(_canNotify).firstOrNull;
+    if (w != null && n != null) return (w, n);
+    anyWrite ??= w;
+    anyNotify ??= n;
+  }
+  return (anyWrite, anyNotify);
 }
 
 class BleRobotLink implements RobotLink {
@@ -65,6 +216,9 @@ class BleRobotLink implements RobotLink {
       : device.remoteId.str;
 
   @override
+  SavedDevice get saved => SavedDevice(LinkKind.ble, device.remoteId.str, name);
+
+  @override
   ValueListenable<LinkState> get state => _state;
 
   @override
@@ -94,17 +248,32 @@ class BleRobotLink implements RobotLink {
         }
       }
     }
-    if (write == null || notify == null) {
+    // Any other BLE device: use its first writable / notifying characteristic.
+    if (write == null) {
+      final (w, n) = pickGenericUart(services);
+      write = w;
+      notify ??= n;
+    }
+    if (write == null) {
       throw StateError(
-          'No UART service found (expected Nordic UART or HM-10 FFE0).');
+          'This device has no writable Bluetooth characteristic, so it cannot '
+          'receive commands.');
     }
 
     _tx = write;
     _withoutResponse = write.properties.writeWithoutResponse;
 
-    final assembler = LineAssembler(_lines.add);
-    _subs.add(notify.onValueReceived.listen(assembler.add));
-    await notify.setNotifyValue(true);
+    // Telemetry is optional: a write-only device can still be driven.
+    final rx = notify;
+    if (rx != null) {
+      final assembler = LineAssembler(_lines.add);
+      _subs.add(rx.onValueReceived.listen(assembler.add));
+      try {
+        await rx.setNotifyValue(true);
+      } catch (e) {
+        debugPrint('Notifications unavailable: $e');
+      }
+    }
 
     _subs.add(device.connectionState.listen((s) {
       if (s == BluetoothConnectionState.disconnected) _markDisconnected();
@@ -156,9 +325,15 @@ class BleRobotLink implements RobotLink {
 
 /// A simulated robot for trying the UI without hardware.
 class DemoRobotLink implements RobotLink {
-  DemoRobotLink() {
+  DemoRobotLink({this.name = 'DEMO-R3'}) {
     _timer = Timer.periodic(const Duration(milliseconds: 200), (_) => _tick());
   }
+
+  @override
+  final String name;
+
+  @override
+  SavedDevice get saved => SavedDevice(LinkKind.demo, name, name);
 
   final _state = ValueNotifier(LinkState.connected);
   final _rssi = ValueNotifier<int?>(-52);
@@ -171,9 +346,6 @@ class DemoRobotLink implements RobotLink {
   bool _estop = false;
   DateTime _lastCmd = DateTime.now();
   double _front = 80, _rear = 61, _battery = 91, _temp = 34;
-
-  @override
-  String get name => 'DEMO-R3';
 
   @override
   ValueListenable<LinkState> get state => _state;

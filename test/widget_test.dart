@@ -2,20 +2,25 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:r3_controller/robot/controller.dart';
+import 'package:r3_controller/robot/fleet.dart';
+import 'package:r3_controller/robot/protocol.dart';
 import 'package:r3_controller/robot/robot_link.dart';
 import 'package:r3_controller/theme.dart';
 import 'package:r3_controller/ui/controller_screen.dart';
 import 'package:r3_controller/ui/digital_screen.dart';
 import 'package:r3_controller/ui/joystick.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// A connected robot that just records what the app sends.
 class FakeLink implements RobotLink {
+  FakeLink([this.id = 'fake']);
+
+  final String id;
   final sent = <String>[];
   final _lines = StreamController<String>.broadcast();
 
   @override
-  String get name => 'TEST-R3';
+  String get name => 'TEST-$id';
   @override
   final ValueNotifier<LinkState> state = ValueNotifier(LinkState.connected);
   @override
@@ -23,115 +28,159 @@ class FakeLink implements RobotLink {
   @override
   Stream<String> get lines => _lines.stream;
   @override
+  SavedDevice get saved => SavedDevice(LinkKind.ble, id, name);
+  @override
   Future<void> send(String line) async => sent.add(line);
   @override
   Future<void> disconnect() async => state.value = LinkState.disconnected;
 
   void emit(String line) => _lines.add(line);
+  String? get lastMove => sent.lastWhere((l) => l.startsWith('MOVE:'), orElse: () => '');
 }
 
-Future<void> pumpScreen(WidgetTester tester, RobotController c) async {
+Future<Fleet> newFleet([Map<String, Object> prefs = const {}]) async {
+  SharedPreferences.setMockInitialValues(prefs);
+  return Fleet(await SharedPreferences.getInstance());
+}
+
+Future<void> pumpScreen(WidgetTester tester, Fleet f) async {
   tester.view.physicalSize = const Size(2400, 1080);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(MaterialApp(
     theme: buildR3Theme(),
-    home: ControllerScreen(controller: c),
+    home: ControllerScreen(fleet: f),
   ));
 }
 
 /// Unmount first, then dispose, so no timers or listeners outlive the test.
-Future<void> finish(WidgetTester tester, RobotController c) async {
+Future<void> finish(WidgetTester tester, Fleet f) async {
   await tester.pumpWidget(const SizedBox());
-  c.dispose();
+  f.dispose();
 }
 
 void main() {
-  testWidgets('white layout renders joystick, digital screen and controls',
-      (tester) async {
-    final c = RobotController();
-    await pumpScreen(tester, c);
+  testWidgets('renders selector, joystick, digital screen and controls', (tester) async {
+    final f = await newFleet();
+    await pumpScreen(tester, f);
 
     for (final label in [
-      'INSPECTION ROBOT · R3',
-      'CONNECT',
-      'SPEED',
-      'SPD −',
-      'SPD +',
-      'LIGHT',
-      'HORN',
-      'MANUAL',
-      'TEST',
-      'E-STOP',
-      'NO LINK - TAP CONNECT',
+      'A', 'B', 'BOTH', 'CONNECT A', 'SPEED', 'SPD −', 'SPD +', 'LIGHT',
+      'HORN', 'MANUAL', 'TEST', 'E-STOP', 'NO LINK - TAP CONNECT',
     ]) {
-      expect(find.text(label), findsOneWidget, reason: label);
+      expect(find.text(label), findsWidgets, reason: label);
     }
     expect(find.byType(R3Joystick), findsOneWidget);
     expect(find.byType(DigitalScreen), findsOneWidget);
-    expect(find.byType(SevenSegment), findsOneWidget);
+    expect(find.byType(SevenSegment), findsWidgets);
     expect(tester.takeException(), isNull);
-    await finish(tester, c);
+    await finish(tester, f);
   });
 
-  testWidgets('speed buttons change speed and E-STOP latches', (tester) async {
-    final c = RobotController();
-    await pumpScreen(tester, c);
+  testWidgets('joystick drives only the selected robot, BOTH drives both', (tester) async {
+    final f = await newFleet();
+    final la = FakeLink('a'), lb = FakeLink('b');
+    f.a.attach(la);
+    f.b.attach(lb);
+    await pumpScreen(tester, f);
+    final center = tester.getCenter(find.byType(R3Joystick));
 
-    await tester.tap(find.text('SPD +'));
+    // Target A (default): only A moves.
+    var g = await tester.startGesture(center);
+    await g.moveBy(const Offset(0, -90));
     await tester.pump();
-    expect(c.speed, 70);
+    expect(la.lastMove, 'MOVE:F');
+    expect(lb.sent, isNot(contains('MOVE:F')));
+    await g.up();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(la.lastMove, 'MOVE:S');
+
+    // Target BOTH: both move together.
+    await tester.tap(find.text('BOTH'));
+    await tester.pump();
+    g = await tester.startGesture(center);
+    await g.moveBy(const Offset(0, -90));
+    await tester.pump();
+    expect(la.lastMove, 'MOVE:F');
+    expect(lb.lastMove, 'MOVE:F');
+    await g.up();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(la.lastMove, 'MOVE:S');
+    expect(lb.lastMove, 'MOVE:S');
+
+    // Target B: only B moves.
+    await tester.tap(find.descendant(of: find.byType(TargetSelector), matching: find.text('B')));
+    await tester.pump();
+    final aBefore = la.sent.length;
+    g = await tester.startGesture(center);
+    await g.moveBy(const Offset(90, 0));
+    await tester.pump();
+    expect(lb.lastMove, 'MOVE:R');
+    expect(la.sent.skip(aBefore), isNot(contains('MOVE:R')));
+    await g.up();
+    await tester.pump(const Duration(milliseconds: 300));
+    await finish(tester, f);
+  });
+
+  testWidgets('E-STOP stops and latches both robots', (tester) async {
+    final f = await newFleet();
+    final la = FakeLink('a'), lb = FakeLink('b');
+    f.a.attach(la);
+    f.b.attach(lb);
+    await pumpScreen(tester, f);
 
     await tester.tap(find.text('E-STOP'));
     await tester.pump(const Duration(milliseconds: 200));
-    expect(c.estop, isTrue);
+    expect(la.sent, contains(Cmd.estop));
+    expect(lb.sent, contains(Cmd.estop));
     expect(find.text('HOLD TO RESET'), findsOneWidget);
     expect(find.text('E-STOP ACTIVE'), findsOneWidget);
-    await finish(tester, c);
+    await finish(tester, f);
   });
 
-  testWidgets('dragging the joystick up drives forward, release stops',
-      (tester) async {
-    final c = RobotController();
-    final link = FakeLink();
-    c.attach(link);
-    await pumpScreen(tester, c);
-
-    final center = tester.getCenter(find.byType(R3Joystick));
-    final gesture = await tester.startGesture(center);
-    await gesture.moveBy(const Offset(0, -90));
-    await tester.pump();
-    expect(link.sent, contains('MOVE:F'));
-    expect(c.commandLabel, 'FWD');
-
-    await gesture.up();
-    await tester.pump();
-    expect(link.sent.last, 'MOVE:S');
-    expect(c.commandLabel, 'STOP');
-
-    await tester.pump(const Duration(milliseconds: 300)); // spring-back
-    await finish(tester, c);
-  });
-
-  testWidgets('front obstacle blocks the joystick from driving forward',
-      (tester) async {
-    final c = RobotController();
-    final link = FakeLink();
-    c.attach(link);
-    await pumpScreen(tester, c);
-    link.emit('TEL:BAT=90;FRONT=10;REAR=80;IRL=0;IRR=0;TILT=2;TEMP=30');
+  testWidgets('front obstacle blocks forward on the joystick', (tester) async {
+    final f = await newFleet();
+    final la = FakeLink('a');
+    f.a.attach(la);
+    await pumpScreen(tester, f);
+    la.emit('TEL:BAT=90;FRONT=10;REAR=80;IRL=0;IRR=0;TILT=2;TEMP=30');
     await tester.pump();
 
-    final center = tester.getCenter(find.byType(R3Joystick));
-    final gesture = await tester.startGesture(center);
-    await gesture.moveBy(const Offset(0, -90));
+    final g = await tester.startGesture(tester.getCenter(find.byType(R3Joystick)));
+    await g.moveBy(const Offset(0, -90));
     await tester.pump();
-    expect(link.sent, isNot(contains('MOVE:F')));
-    expect(c.commandLabel, 'BLOCKED');
+    expect(la.sent, isNot(contains('MOVE:F')));
+    expect(f.a.controller.commandLabel, 'BLOCKED');
     expect(find.text('FRONT OBSTACLE'), findsOneWidget);
-
-    await gesture.up();
+    await g.up();
     await tester.pump(const Duration(milliseconds: 300));
-    await finish(tester, c);
+    await finish(tester, f);
+  });
+
+  testWidgets('lock is remembered, refuses other devices, reconnects on restart',
+      (tester) async {
+    var f = await newFleet();
+    f.a.attach(DemoRobotLink(name: 'DEMO-A'));
+    await f.a.lockToCurrent();
+    expect(f.a.locked, isTrue);
+
+    // A locked slot will not take a different robot, and cannot be disconnected.
+    expect(() => f.a.attach(FakeLink('other')), throwsStateError);
+    await f.a.disconnect();
+    expect(f.a.controller.isConnected, isTrue);
+
+    final saved = (await SharedPreferences.getInstance()).getString('r3.lock.a');
+    f.dispose();
+
+    // "Restart": a new fleet with the same storage reconnects automatically.
+    f = await newFleet({'r3.lock.a': saved!});
+    expect(f.a.locked, isTrue);
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(f.a.controller.isConnected, isTrue);
+    expect(f.a.controller.robotName, 'DEMO-A');
+
+    await f.a.unlock();
+    expect((await SharedPreferences.getInstance()).getString('r3.lock.a'), isNull);
+    f.dispose();
   });
 }
