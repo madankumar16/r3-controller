@@ -4,6 +4,7 @@
 ///
 /// App -> robot:
 ///   MOVE:F | MOVE:B | MOVE:L | MOVE:R | MOVE:S   drive / stop
+///   MOVE:FL | MOVE:FR | MOVE:BL | MOVE:BR         diagonals (8-way stick)
 ///   SPD:<10-100>                                 speed percent
 ///   LIGHT:1 | LIGHT:0
 ///   HORN:1  | HORN:0                             held while pressed
@@ -22,15 +23,27 @@ library;
 
 import 'dart:convert';
 
+/// Eight drive directions, declared clockwise from straight ahead so that
+/// `Direction.values[i]` sits at `i * 45` degrees.
 enum Direction {
-  forward('F', 'FWD'),
-  backward('B', 'BACK'),
-  left('L', 'LEFT'),
-  right('R', 'RIGHT');
+  forward('F', 'FWD', 0),
+  forwardRight('FR', 'FWD-R', 45),
+  right('R', 'RIGHT', 90),
+  backwardRight('BR', 'BACK-R', 135),
+  backward('B', 'BACK', 180),
+  backwardLeft('BL', 'BACK-L', 225),
+  left('L', 'LEFT', 270),
+  forwardLeft('FL', 'FWD-L', 315);
 
-  const Direction(this.code, this.label);
+  const Direction(this.code, this.label, this.degrees);
   final String code;
   final String label;
+
+  /// Compass angle, clockwise from straight ahead.
+  final int degrees;
+
+  bool get isForward => code.startsWith('F');
+  bool get isBackward => code.startsWith('B');
 }
 
 abstract final class Cmd {

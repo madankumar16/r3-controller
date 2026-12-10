@@ -381,13 +381,14 @@ class DemoRobotLink implements RobotLink {
       _move = 'S'; // deadman
     }
     final step = _speed / 100 * 3;
-    switch (_move) {
-      case 'F':
-        _front -= step;
-        _rear += step;
-      case 'B':
-        _front += step;
-        _rear -= step;
+    // Diagonals (FL/FR/BL/BR) move forward/backward more slowly.
+    final k = _move.length == 2 ? 0.7 : 1.0;
+    if (_move.startsWith('F')) {
+      _front -= step * k;
+      _rear += step * k;
+    } else if (_move.startsWith('B')) {
+      _front += step * k;
+      _rear -= step * k;
     }
     _front = _front.clamp(5.0, 200.0);
     _rear = _rear.clamp(5.0, 200.0);

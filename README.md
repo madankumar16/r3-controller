@@ -62,7 +62,7 @@ Tap **CONNECT** in the top right to scan. Devices that advertise the robot's UAR
 | A · B · BOTH | Pick which robot the joystick drives. Connect a robot to each of A and B; **BOTH** drives them together. In BOTH mode, tap the screen to switch which robot's readings are shown. |
 | CONNECT chip | Connect the robot on screen. The list shows **every** nearby device: Bluetooth LE devices of any kind, plus classic Bluetooth HC-05 / HC-06 modules on Android (pair them first in Android settings, PIN usually 1234). |
 | Lock | When on (the default), the app remembers the robot, reconnects automatically on start-up or if the link drops, and won't use any other device for that slot until you tap **Unlock**. |
-| Joystick | Drag the knob up, down, left or right to drive; let go and it springs back and the robot stops. The robot understands four directions, so the stick snaps to the nearest one. |
+| Joystick | 8-way: drag the knob toward any of the 8 arrows (up, down, left, right and the 4 diagonals). It snaps onto that line so the robot gets a steady command; let go and it springs back and the robot stops. |
 | SPD − / SPD + | Changes speed in steps of 10% (range 10–100%). |
 | LIGHT | Toggles the light. |
 | HORN | Sounds while held. |

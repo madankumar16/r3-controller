@@ -258,9 +258,13 @@ class _SpeedBlock extends StatelessWidget {
   Widget build(BuildContext context) {
     final (IconData icon, Color color) = switch (c.commandLabel) {
       'FWD' => (Icons.north, R3Colors.lcd),
-      'BACK' => (Icons.south, R3Colors.lcd),
-      'LEFT' => (Icons.west, R3Colors.lcd),
+      'FWD-R' => (Icons.north_east, R3Colors.lcd),
       'RIGHT' => (Icons.east, R3Colors.lcd),
+      'BACK-R' => (Icons.south_east, R3Colors.lcd),
+      'BACK' => (Icons.south, R3Colors.lcd),
+      'BACK-L' => (Icons.south_west, R3Colors.lcd),
+      'LEFT' => (Icons.west, R3Colors.lcd),
+      'FWD-L' => (Icons.north_west, R3Colors.lcd),
       'E-STOP' => (Icons.report, R3Colors.lcdAlert),
       'BLOCKED' => (Icons.block, R3Colors.lcdAlert),
       'AUTO' => (Icons.smart_toy_outlined, R3Colors.lcd),
@@ -742,12 +746,7 @@ class _ProximityPainter extends CustomPainter {
     );
     // Heading arrow inside the body.
     final arrowColor = direction == null ? R3Colors.lcdDim : R3Colors.lcd;
-    final angle = switch (direction) {
-      Direction.right => math.pi / 2,
-      Direction.backward => math.pi,
-      Direction.left => -math.pi / 2,
-      _ => 0.0,
-    };
+    final angle = (direction?.degrees ?? 0) * math.pi / 180;
     canvas.save();
     canvas.translate(c.dx, c.dy);
     canvas.rotate(angle);

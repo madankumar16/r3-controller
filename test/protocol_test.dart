@@ -45,6 +45,23 @@ void main() {
     expect(Cmd.mode(manual: true), 'MODE:MANUAL');
   });
 
+  test('8-way directions and diagonal commands', () {
+    expect(Direction.values.length, 8);
+    for (var i = 0; i < 8; i++) {
+      expect(Direction.values[i].degrees, i * 45);
+    }
+    expect(Cmd.move(Direction.forwardLeft), 'MOVE:FL');
+    expect(Cmd.move(Direction.backwardRight), 'MOVE:BR');
+  });
+
+  test('front obstacle blocks every forward diagonal, not reverse', () {
+    final s = SafetyReport.from(const Telemetry(frontCm: 10, rearCm: 80));
+    expect(s.allows(Direction.forwardLeft), isFalse);
+    expect(s.allows(Direction.forwardRight), isFalse);
+    expect(s.allows(Direction.backwardLeft), isTrue);
+    expect(s.allows(Direction.backwardRight), isTrue);
+  });
+
   test('front obstacle blocks forward only', () {
     final s = SafetyReport.from(const Telemetry(frontCm: 10, rearCm: 80));
     expect(s.allows(Direction.forward), isFalse);

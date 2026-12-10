@@ -57,11 +57,13 @@ class SafetyReport {
 
   bool get blocksBackward => blocksAll || rear == SensorStatus.alert;
 
-  bool allows(Direction d) => switch (d) {
-        Direction.forward => !blocksForward,
-        Direction.backward => !blocksBackward,
-        Direction.left || Direction.right => !blocksAll,
-      };
+  /// Diagonals count as forward / backward motion for the obstacle checks.
+  bool allows(Direction d) {
+    if (blocksAll) return false;
+    if (d.isForward && blocksForward) return false;
+    if (d.isBackward && blocksBackward) return false;
+    return true;
+  }
 
   List<String> get alerts => [
         if (front == SensorStatus.alert) 'FRONT OBSTACLE',

@@ -122,6 +122,34 @@ void main() {
     await finish(tester, f);
   });
 
+  testWidgets('8-way joystick: diagonals snap to the nearest of 8 lines', (tester) async {
+    final f = await newFleet();
+    final la = FakeLink('a');
+    f.a.attach(la);
+    await pumpScreen(tester, f);
+    final center = tester.getCenter(find.byType(R3Joystick));
+
+    // [drag offset, expected command]; slightly off-axis drags still snap.
+    const cases = <(Offset, String)>[
+      (Offset(64, -64), 'MOVE:FR'),
+      (Offset(-70, -58), 'MOVE:FL'),
+      (Offset(60, 66), 'MOVE:BR'),
+      (Offset(-64, 64), 'MOVE:BL'),
+      (Offset(12, -90), 'MOVE:F'),
+      (Offset(-90, 15), 'MOVE:L'),
+    ];
+    for (final (offset, expected) in cases) {
+      final g = await tester.startGesture(center);
+      await g.moveBy(offset);
+      await tester.pump();
+      expect(la.lastMove, expected, reason: '$offset');
+      await g.up();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(la.lastMove, 'MOVE:S');
+    }
+    await finish(tester, f);
+  });
+
   testWidgets('E-STOP stops and latches both robots', (tester) async {
     final f = await newFleet();
     final la = FakeLink('a'), lb = FakeLink('b');

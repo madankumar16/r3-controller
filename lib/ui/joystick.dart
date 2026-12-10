@@ -7,8 +7,9 @@ import '../theme.dart';
 
 /// Round thumb-stick. Drag the knob to drive; it springs back on release.
 ///
-/// The robot only understands four directions, so the knob position is
-/// snapped to the nearest axis once it leaves the 30% dead zone.
+/// 8-way: once the knob leaves the 30% dead zone it snaps to the nearest of
+/// eight directions (N, NE, E, SE, S, SW, W, NW) and moves only along that
+/// line, matching the eight arrow symbols on the rim.
 class R3Joystick extends StatefulWidget {
   const R3Joystick({
     super.key,
@@ -53,9 +54,13 @@ class _R3JoystickState extends State<R3Joystick>
     if (v.distance > 1) v = v / v.distance;
     Direction? d;
     if (v.distance >= _deadZone) {
-      d = v.dy.abs() >= v.dx.abs()
-          ? (v.dy < 0 ? Direction.forward : Direction.backward)
-          : (v.dx < 0 ? Direction.left : Direction.right);
+      // 8-way: pick the nearest of eight 45-degree sectors, then lock the
+      // knob onto that direction's line so it cannot drift between them.
+      final deg = (math.atan2(v.dx, -v.dy) * 180 / math.pi + 360) % 360;
+      final sector = ((deg + 22.5) ~/ 45) % 8;
+      d = Direction.values[sector];
+      final rad = d.degrees * math.pi / 180;
+      v = Offset(math.sin(rad), -math.cos(rad)) * v.distance;
     }
     setState(() => _knob = v);
     if (d != _dir) {
@@ -158,13 +163,6 @@ class _JoystickPainter extends CustomPainter {
   final bool pressed;
   final bool enabled;
 
-  static const _angles = {
-    Direction.forward: 0.0,
-    Direction.right: math.pi / 2,
-    Direction.backward: math.pi,
-    Direction.left: -math.pi / 2,
-  };
-
   @override
   void paint(Canvas canvas, Size size) {
     final c = size.center(Offset.zero);
@@ -207,20 +205,24 @@ class _JoystickPainter extends CustomPainter {
           colors: [Color(0xFFDDE1E7), Color(0xFFF6F7F9)],
         ).createShader(Rect.fromCircle(center: c, radius: wellR)),
     );
-    // Faint cross-hair.
+    // Faint guide lines along the eight directions the knob can travel.
     final guide = Paint()
       ..color = const Color(0x14000000)
       ..strokeWidth = 1;
-    canvas.drawLine(c - Offset(wellR * 0.8, 0), c + Offset(wellR * 0.8, 0), guide);
-    canvas.drawLine(c - Offset(0, wellR * 0.8), c + Offset(0, wellR * 0.8), guide);
+    for (final d in Direction.values) {
+      final rad = d.degrees * math.pi / 180;
+      final dir = Offset(math.sin(rad), -math.cos(rad));
+      canvas.drawLine(c, c + dir * wellR * 0.8, guide);
+    }
 
-    // Direction chevrons around the rim.
-    for (final entry in _angles.entries) {
-      final d = entry.key;
+    // Eight arrow symbols around the rim; diagonals slightly smaller.
+    for (final d in Direction.values) {
+      final diagonal = d.degrees % 90 != 0;
       final color = blocked.contains(d)
           ? R3Colors.alert
           : (active == d ? R3Colors.accent : const Color(0xFFB3BAC4));
-      _chevron(canvas, c, baseR * 0.87, entry.value, baseR * 0.075, color);
+      _chevron(canvas, c, baseR * 0.87, d.degrees * math.pi / 180,
+          baseR * (diagonal ? 0.06 : 0.075), color);
     }
 
     // Knob.

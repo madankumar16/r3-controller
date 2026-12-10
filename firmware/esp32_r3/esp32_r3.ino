@@ -79,13 +79,32 @@ void setMotor(int in1, int in2, int pwm, int dir, int duty) {
   analogWrite(pwm, dir == 0 ? 0 : duty);
 }
 
+// Internal one-letter move codes. Diagonals arrive as two letters on the
+// wire (MOVE:FL, FR, BL, BR) and are mapped to Q, E, Z, C here.
+char parseMove(const char* m) {
+  if (strcmp(m, "FL") == 0) return 'Q';
+  if (strcmp(m, "FR") == 0) return 'E';
+  if (strcmp(m, "BL") == 0) return 'Z';
+  if (strcmp(m, "BR") == 0) return 'C';
+  if (strlen(m) == 1 && strchr("FBLRS", m[0])) return m[0];
+  return 'S';  // unknown -> stop
+}
+
+bool isForward(char c)  { return c == 'F' || c == 'Q' || c == 'E'; }
+bool isBackward(char c) { return c == 'B' || c == 'Z' || c == 'C'; }
+
 void drive(char c) {
   int duty = map(speedPct, 0, 100, 0, 255);
+  int slow = duty / 3;  // inner wheel on a diagonal (gentle arc)
   switch (c) {
     case 'F': setMotor(L_IN1, L_IN2, L_PWM,  1, duty); setMotor(R_IN1, R_IN2, R_PWM,  1, duty); break;
     case 'B': setMotor(L_IN1, L_IN2, L_PWM, -1, duty); setMotor(R_IN1, R_IN2, R_PWM, -1, duty); break;
     case 'L': setMotor(L_IN1, L_IN2, L_PWM, -1, duty); setMotor(R_IN1, R_IN2, R_PWM,  1, duty); break;
     case 'R': setMotor(L_IN1, L_IN2, L_PWM,  1, duty); setMotor(R_IN1, R_IN2, R_PWM, -1, duty); break;
+    case 'Q': setMotor(L_IN1, L_IN2, L_PWM,  1, slow); setMotor(R_IN1, R_IN2, R_PWM,  1, duty); break; // FL
+    case 'E': setMotor(L_IN1, L_IN2, L_PWM,  1, duty); setMotor(R_IN1, R_IN2, R_PWM,  1, slow); break; // FR
+    case 'Z': setMotor(L_IN1, L_IN2, L_PWM, -1, slow); setMotor(R_IN1, R_IN2, R_PWM, -1, duty); break; // BL
+    case 'C': setMotor(L_IN1, L_IN2, L_PWM, -1, duty); setMotor(R_IN1, R_IN2, R_PWM, -1, slow); break; // BR
     default:  setMotor(L_IN1, L_IN2, L_PWM,  0, 0);    setMotor(R_IN1, R_IN2, R_PWM,  0, 0);    break;
   }
 }
@@ -142,7 +161,7 @@ void runSelfTest() {
 void handleCommand(const char* s) {
   lastCmdMs = millis();
   if (strncmp(s, "MOVE:", 5) == 0) {
-    moveCmd = (estop || !manualMode) ? 'S' : s[5];
+    moveCmd = (estop || !manualMode) ? 'S' : parseMove(s + 5);
   } else if (strncmp(s, "SPD:", 4) == 0) {
     speedPct = constrain(atoi(s + 4), 0, 100);
   } else if (strncmp(s, "LIGHT:", 6) == 0) {
@@ -209,8 +228,8 @@ void loop() {
   // Firmware-side safety: never trust the app alone.
   char out = moveCmd;
   if (!clientConnected || estop || millis() - lastCmdMs > DEADMAN_MS) out = 'S';
-  if (out == 'F' && (frontCm < STOP_DISTANCE_CM || irLeft || irRight)) out = 'S';
-  if (out == 'B' && rearCm < STOP_DISTANCE_CM) out = 'S';
+  if (isForward(out) && (frontCm < STOP_DISTANCE_CM || irLeft || irRight)) out = 'S';
+  if (isBackward(out) && rearCm < STOP_DISTANCE_CM) out = 'S';
   drive(out);
 
   if (clientConnected && now - lastTelemetry >= TELEMETRY_MS) {
