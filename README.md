@@ -1,3 +1,5 @@
+<img src="docs/logo.png" alt="R3 logo" width="96">
+
 # R3 Controller
 
 A landscape joystick app for the "Inspection Robot · R3". It drives the robot over Bluetooth LE, using either an ESP32 (Nordic UART Service) or an HM-10/HM-19 (`FFE0`/`FFE1`).
