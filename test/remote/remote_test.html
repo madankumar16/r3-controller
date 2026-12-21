@@ -1,0 +1,123 @@
+<!DOCTYPE html><meta charset="utf-8"><title>R3 remote tests</title>
+<!-- Serve the repo root (preview "r3-remote") and open /test/remote/remote_test.html -->
+<pre id="out">running...</pre><iframe id="f" src="../../web/remote/index.html" style="width:375px;height:740px"></iframe>
+<script>
+const out = [], wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const check = (name, ok, got = '') => out.push(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ' :: ' + JSON.stringify(got)}`);
+const f = document.getElementById('f');
+f.onload = async () => {
+  const w = f.contentWindow, d = w.document, $ = (id) => d.getElementById(id), buzz = [];
+  Object.defineProperty(w.navigator, 'vibrate', { value: (p) => buzz.push(p), configurable: true });
+  w.localStorage.removeItem('r3.limits');
+  // The app loaded any old log already: look only at rows added from here, and put the old log back at the end.
+  const oldLog = w.localStorage.getItem('r3.log'), before = JSON.parse(oldLog || '[]').length;
+  const rows = (ev, id) => JSON.parse(w.localStorage.getItem('r3.log') || '[]').slice(before).filter((q) => q.event === ev && (!id || q.robot === id));
+  // ---- fake robots
+  const bots = {};
+  for (const id of 'AB') {
+    const b = bots[id] = { sent: [], at: [], fail: 0, delay: 0, s: { id, soc: 70, t: 30, gas: 400, vib: 0.1, st: 'GOING', job: 'M3', mode: 'AUTO' }, quiet: false };
+    const tx = new EventTarget(); tx.startNotifications = async () => tx;
+    b.say = (o, cut) => { const u = new TextEncoder().encode(JSON.stringify(o) + '\n');
+      for (const p of cut ? [u.slice(0, cut), u.slice(cut)] : [u]) { tx.value = new DataView(p.buffer); tx.dispatchEvent(new Event('characteristicvaluechanged')); } };
+    const write = async (v) => { if (b.delay) await wait(b.delay); if (b.fail) { b.fail--; throw new Error('gatt busy'); }
+      const t = new TextDecoder().decode(v); b.sent.push(t); b.at.push(performance.now()); };
+    const rx = { properties: { write: true, writeWithoutResponse: true }, writeValueWithResponse: write, writeValueWithoutResponse: write };
+    const dev = b.dev = new EventTarget();
+    dev.gatt = { connected: false, connect: async () => (dev.gatt.connected = true, dev.gatt),
+      disconnect: () => { if (dev.gatt.connected) { dev.gatt.connected = false; dev.dispatchEvent(new Event('gattserverdisconnected')); } },
+      getPrimaryService: async () => ({ getCharacteristic: async (u) => u.includes('0002') ? rx : tx }) };
+    setInterval(() => { if (dev.gatt.connected && !b.quiet) b.say(b.s); }, 300);
+  }
+  const asked = [];
+  Object.defineProperty(w.navigator, 'bluetooth', { configurable: true, value: { requestDevice: async (o) => { asked.push(o.filters[0].name); return bots[o.filters[0].name.slice(-1)].dev; } } });
+  const ptr = (el, type, x = 0, y = 0) => { const r = el.getBoundingClientRect();
+    el.dispatchEvent(new w.PointerEvent(type, { pointerId: 1, button: 0, bubbles: true, cancelable: true, clientX: r.left + r.width / 2 + x, clientY: r.top + r.height / 2 + y })); };
+  const joy = $('joy'), A = bots.A, B = bots.B, clear = () => { A.sent.length = A.at.length = B.sent.length = 0; };
+  const count = (b, t) => b.sent.filter((s) => s.startsWith(t)).length;
+
+  $('conA').click(); $('conB').click(); await wait(500);
+  check('connects to InspBot-A and InspBot-B', asked.join() === 'InspBot-A,InspBot-B' && $('linkA').textContent === 'Connected' && $('linkB').textContent === 'Connected', asked);
+  check('battery is shown', $('batA').textContent === 'Battery 70%', $('batA').textContent);
+  clear(); ptr(joy, 'pointerdown', 0, -200); await wait(250); ptr(joy, 'pointerup');
+  check('AUTO: joystick disabled, nothing sent', joy.classList.contains('off') && !A.sent.length, A.sent);
+
+  $('manual').click();
+  check('MANUAL during a job asks first', !$('shade').hidden && $('ask').textContent === 'Stop job M3 and take control?' && !A.sent.length, $('ask').textContent);
+  const e = $('estop').getBoundingClientRect(), hit = d.elementFromPoint(e.left + 20, e.top + 20);
+  check('dialog does not cover ESTOP', hit === $('estop'), hit?.id);
+  $('no').click(); check('cancel sends nothing', !A.sent.length, A.sent);
+  $('manual').click(); $('yes').click(); await wait(50);
+  check('sends MODE MANUAL', A.sent.join('') === 'MODE MANUAL\n', A.sent);
+  check('stays disabled until the robot reports MANUAL', joy.classList.contains('off'));
+  Object.assign(A.s, { mode: 'MANUAL', st: 'MANUAL', job: '' }); await wait(400);
+  check('enabled when the robot reports MANUAL', !joy.classList.contains('off'));
+
+  const mode1 = rows('MODE');
+  check('log: takeover with battery and interrupted job, once', mode1.length === 1 && mode1[0].detail === 'AUTO to MANUAL, this app' && mode1[0].job === 'M3' && mode1[0].battery === 70, mode1);
+
+  clear(); ptr(joy, 'pointerdown', 0, -200); await wait(1050); ptr(joy, 'pointerup', 0, -200); await wait(350);
+  const gaps = A.at.slice(1, -1).map((t, i) => t - A.at[i]);
+  check('DRIVE 25 25 about every 100 ms', count(A, 'DRIVE') >= 9 && count(A, 'DRIVE') <= 12 && A.sent[0] === 'DRIVE 25 25\n' && Math.max(...gaps) < 250, [A.sent.length, gaps]);
+  check('one STOP on release, then silence', count(A, 'STOP') === 1 && A.sent.at(-1) === 'STOP\n', A.sent);
+  const run = rows('DRIVE'), secs = (run[0]?.end - run[0]?.at) / 1000;
+  check('log: manual drive start, end, duration', run.length === 1 && secs > 1 && secs < 1.4 && run[0].job === 'M3', run);
+  check('other robot gets nothing', !B.sent.length, B.sent);
+  const turn = async (x, y) => { clear(); ptr(joy, 'pointerdown', x, y); await wait(30); ptr(joy, 'pointerup'); await wait(30); return A.sent[0].trim(); };
+  $('speed').value = 2; $('speed').dispatchEvent(new w.Event('input'));
+  const mix = [await turn(0, -200), await turn(0, 200), await turn(200, 0), await turn(-200, 0), await turn(200, -200), await turn(1, 1)];
+  check('tank mix at 70%', mix.join() === 'DRIVE 70 70,DRIVE -70 -70,DRIVE 70 -70,DRIVE -70 70,DRIVE 70 0,DRIVE 0 0', mix);
+
+  clear(); A.delay = 350; ptr(joy, 'pointerdown', 0, -200); await wait(900); ptr(joy, 'pointerup'); await wait(1000); A.delay = 0;
+  check('slow link: no old DRIVE after STOP', A.sent.at(-1) === 'STOP\n' && count(A, 'DRIVE') <= 4, A.sent);
+  clear(); ptr(joy, 'pointerdown', 0, -200); await wait(150); w.dispatchEvent(new Event('blur')); await wait(250);
+  check('leaving the app stops the robot', A.sent.at(-1) === 'STOP\n' && count(A, 'STOP') === 1, A.sent);
+  clear(); ptr(joy, 'pointerdown', 0, -200); await wait(150); A.s.mode = 'AUTO'; await wait(400); const n = A.sent.length; await wait(300);
+  check('robot leaves MANUAL: DRIVE ends, no STOP into its job', A.sent.length === n && !count(A, 'STOP'), A.sent);
+  check('log: mode change made by someone else', rows('MODE').at(-1).detail === 'MANUAL to AUTO, robot or other app', rows('MODE'));
+  A.s.mode = 'MANUAL'; ptr(joy, 'pointerup'); await wait(400);
+
+  clear(); A.fail = 2; ptr(joy, 'pointerdown', 0, -200); await wait(20); ptr($('estop'), 'pointerdown'); await wait(400);
+  check('ESTOP goes to both robots, retried', count(A, 'ESTOP') === 1 && count(B, 'ESTOP') === 1 && A.sent.at(-1) === 'ESTOP\n', [A.sent, B.sent]);
+  check('ESTOP: no dialog, joystick locked', $('shade').hidden && joy.classList.contains('off'));
+  A.say({ id: 'A', ev: 'ESTOP' }); B.say({ ...B.s, st: 'ESTOP' }); await wait(50);
+  check('log: ESTOP once per robot, robot replies not counted again', rows('ESTOP').length === 2 && rows('ESTOP', 'A')[0].job === '' && rows('ESTOP', 'B')[0].job === 'M3', rows('ESTOP'));
+  await wait(350);
+  clear(); ptr(joy, 'pointerdown', 0, -200); await wait(200); ptr(joy, 'pointerup'); check('locked after ESTOP', !A.sent.length, A.sent);
+  $('manual').click(); await wait(450); check('MANUAL unlocks', !joy.classList.contains('off') && A.sent[0] === 'MODE MANUAL\n', A.sent);
+  $('auto').click(); check('AUTO shows the dock message', $('ask').textContent === 'Robot will return to the dock to reset its position.');
+  clear(); ptr($('estop'), 'pointerdown'); await wait(50); check('ESTOP works with a dialog open', count(A, 'ESTOP') === 1 && $('shade').hidden, A.sent);
+  A.fail = 9; clear(); ptr($('estop'), 'pointerdown'); await wait(400); A.fail = 0;
+  check('failed ESTOP is reported', $('msg').textContent.includes('ESTOP was NOT sent'), $('msg').textContent);
+  check('log: failed ESTOP is marked', rows('ESTOP', 'A').at(-1).detail.includes('NOT delivered') && !rows('ESTOP', 'B').at(-1).detail.includes('NOT'), rows('ESTOP'));
+  await wait(5200);
+
+  buzz.length = 0; B.s.t = 45; await wait(400); check('45 C is not an alarm', !$('msg').classList.contains('alarm'), $('msg').textContent);
+  B.s.t = 45.5; await wait(400); check('temperature alarm for the other robot + vibration', $('msg').textContent.includes('ALARM B: TEMP 45.5') && buzz.length === 1, [$('msg').textContent, buzz]);
+  check('log: alarm once while it stays high', rows('ALARM').length === 1 && rows('ALARM')[0].detail === 'TEMP 45.5 above 45' && rows('ALARM')[0].robot === 'B', rows('ALARM'));
+  B.s.t = 30; $('limitsBtn').click(); $('limGas').value = 300; $('yes').click(); await wait(400);
+  check('gas limit is editable and saved', $('msg').textContent.includes('GAS 400') && JSON.parse(w.localStorage.getItem('r3.limits')).gas === 300, $('msg').textContent);
+  $('limitsBtn').click(); $('limGas').value = ''; $('yes').click(); check('empty limit is refused', JSON.parse(w.localStorage.getItem('r3.limits')).gas === 300);
+  $('limitsBtn').click(); $('limGas').value = 1500; $('yes').click();
+
+  A.say({ id: 'A', ev: 'SOS_OFFER', job: 'M3', to: 'B' }, 17); check('SOS event, split into two packets', $('sLast').textContent.includes('A SOS OFFER M3 to B'), $('sLast').textContent);
+  A.say({ id: 'A', ev: 'X<img src=x>' }); check('text from a robot is never HTML', !$('sLast').querySelector('img'));
+  A.s.mode = 'AUTO'; await wait(700); A.quiet = true; A.say({ ...B.s, mode: 'MANUAL' }); check("another robot's status cannot unlock", joy.classList.contains('off'));
+  A.quiet = false; Object.assign(A.s, { mode: 'MANUAL' }); $('manual').click(); await wait(400);
+  buzz.length = 0; clear(); ptr(joy, 'pointerdown', 0, -200); await wait(150); A.dev.gatt.disconnect(); await wait(50); const m = A.sent.length; await wait(250);
+  check('LINK LOST banner, vibration, driving ends', $('msg').textContent.includes('LINK LOST: Robot A') && $('msg').classList.contains('alarm') && buzz.length === 1 && A.sent.length === m, [$('msg').textContent, buzz]);
+  check('log: drive cut by a lost link is kept', rows('DRIVE').at(-1).end - rows('DRIVE').at(-1).at < 400, rows('DRIVE').at(-1));
+  $('conA').click(); await wait(500); check('reconnects without the list, starts locked to the reported mode', asked.length === 2 && !$('msg').textContent.includes('LINK LOST'), [asked, $('msg').textContent]);
+  A.quiet = true; await wait(4000); check('no status: joystick off', joy.classList.contains('off') && $('linkA').textContent === 'No status', $('linkA').textContent);
+  $('conA').click(); await wait(200); check('own disconnect is not LINK LOST', $('linkA').textContent === 'Not connected');
+  A.quiet = false; $('conA').click(); await wait(500); A.say({ ...A.s, job: '=1,"x"', mode: 'AUTO', st: 'GOING' }); A.say({ id: 'A', ev: 'ESTOP' }); await wait(50);
+  check('log: ESTOP pressed elsewhere', rows('ESTOP').at(-1).detail === 'reported by robot' && rows('ESTOP').at(-1).job === '=1,"x"', rows('ESTOP').at(-1));
+  let blob, name; w.URL.createObjectURL = (b) => (blob = b, 'blob:test'); w.HTMLAnchorElement.prototype.click = function () { name = this.download; };
+  $('export').click(); const text = await blob.text(), lines = text.trim().split('\r\n');
+  check('Export CSV: header, every row, safe cells', /^r3-log-[\d-]+\.csv$/.test(name) && lines[0] === 'timestamp,robot,event,detail,battery_pct,job,start,end,duration_s,demo'
+    && lines.length === 1 + JSON.parse(w.localStorage.getItem('r3.log')).length && text.includes(`"'=1,""x"""`) && /DRIVE,joystick held,70,M3,\d{4}-.*,1\.\d,no/.test(text), [name, lines.slice(-3)]);
+  w.localStorage.removeItem('r3.limits');
+  if (oldLog) w.localStorage.setItem('r3.log', oldLog); else w.localStorage.removeItem('r3.log');
+  const bad = out.filter((l) => l.startsWith('FAIL')).length;
+  document.getElementById('out').textContent = out.join('\n') + `\n${out.length - bad}/${out.length} passed DONE`;
+};
+</script>

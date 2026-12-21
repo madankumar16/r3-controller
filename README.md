@@ -26,6 +26,21 @@ Needs Android 7.0 or newer. Older versions are on the [Releases page](https://gi
 
 Open **https://madankumar16.github.io/r3-controller/** in Chrome or Edge. Bluetooth works there too, through the browser's Web Bluetooth. To install it as a desktop app, open the **⋮** menu and choose **Install R3 Controller**.
 
+### 🛑 Manual override remote (InspBot-A and InspBot-B)
+
+Open **https://madankumar16.github.io/r3-controller/remote/** in Chrome on an Android phone or a laptop, or scan this code:
+
+<img src="docs/remote-qr.png" alt="QR code for the manual override remote" width="200">
+
+To add it to the phone's home screen, open the **⋮** menu and choose **Add to Home screen**. After the first visit it also opens offline. Tap **DEMO** to try it without robots.
+
+<img src="docs/remote-demo.jpg" alt="Manual override remote" width="260">
+
+- The joystick works only while the selected robot reports `MANUAL`. **EMERGENCY STOP** goes to every connected robot.
+- **EXPORT CSV** saves the log of emergency stops, mode changes, manual drives and alarms. It is kept on each device separately.
+- The robots need firmware that uses the names `InspBot-A` / `InspBot-B`, answers `MODE`, `DRIVE`, `STOP`, `ESTOP` and `PING`, and stops by itself after 300 ms without `DRIVE`. The sketch in `firmware/` does not do this yet. The remote has only been tested with simulated robots.
+- Checks: serve this folder and open `/test/remote/remote_test.html`.
+
 ## Build it yourself
 
 1. Install the [Flutter SDK](https://docs.flutter.dev/get-started/install/windows/mobile). For Android you also need Android Studio, which provides the Android SDK. Then run `flutter doctor` until it's clean.

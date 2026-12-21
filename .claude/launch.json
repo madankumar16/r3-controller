@@ -4,8 +4,29 @@
     {
       "name": "r3-web",
       "runtimeExecutable": "C:\\src\\flutter\\bin\\flutter.bat",
-      "runtimeArgs": ["run", "-d", "web-server", "--web-port", "8765", "--web-hostname", "localhost", "--release"],
+      "runtimeArgs": [
+        "run",
+        "-d",
+        "web-server",
+        "--web-port",
+        "8765",
+        "--web-hostname",
+        "localhost",
+        "--release"
+      ],
       "port": 8765
+    },
+    {
+      "name": "r3-remote",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8770",
+        "--bind",
+        "127.0.0.1"
+      ],
+      "port": 8770
     }
   ]
 }

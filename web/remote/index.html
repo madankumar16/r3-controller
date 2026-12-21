@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>R3 Controller</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<!--
+  R3 Controller: manual override remote for InspBot-A and InspBot-B (Web Bluetooth).
+  Path Supervisor on the laptop stays the master for automatic jobs. This app drives a
+  robot only while that robot itself reports mode MANUAL.
+
+  1. Settings   2. Robots and messages   3. Bluetooth   4. Demo robots
+  5. Joystick   6. Mode, ESTOP, buttons  7. Screen   8. Log for the paper
+-->
+<style>
+  :root { --ink: #111; --dim: #6b6b6b; --line: #cfcfcf; --red: #d6232b; --ok: #0b7a3b; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: #fff; color: var(--ink); overflow: hidden; overscroll-behavior: none;
+    font: 700 14px/1.3 ui-monospace, "Roboto Mono", Consolas, Menlo, monospace;
+    -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  button, input { font: inherit; color: inherit; }
+  button { background: #fff; border: 1.5px solid var(--ink); border-radius: 10px; min-height: 46px; padding: 0 12px; cursor: pointer; touch-action: manipulation; }
+  button:disabled { color: #8b8b8b; border-color: var(--line); cursor: default; }
+  :focus-visible { outline: 3px solid #1a6dff; outline-offset: 2px; }
+  #app { height: 100vh; height: 100dvh; max-width: 480px; margin: 0 auto; display: flex; flex-direction: column;
+    padding: calc(8px + env(safe-area-inset-top)) 12px calc(10px + env(safe-area-inset-bottom)); gap: 8px; }
+  #main { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+
+  header { display: flex; align-items: center; justify-content: space-between; }
+  h1 { font-size: 16px; margin: 0; letter-spacing: 1px; }
+  header div { display: flex; gap: 8px; }
+  #demo, #export { min-height: 40px; font-size: 12px; padding: 0 9px; }
+  #demo[aria-pressed=true] { background: var(--ink); color: #fff; }
+
+  #robots { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .robot { border: 1.5px solid var(--line); border-radius: 12px; padding: 5px; display: grid; gap: 5px; }
+  .robot.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+  .pick { border: 0; min-height: 50px; padding: 3px 7px; display: grid; grid-template-columns: auto 1fr; column-gap: 9px; align-items: center; text-align: left; }
+  .pick b { grid-row: 1 / 3; font-size: 24px; width: 36px; height: 40px; line-height: 38px; text-align: center; border: 1.5px solid var(--ink); border-radius: 8px; }
+  .robot.on .pick b { background: var(--ink); color: #fff; }
+  .pick span { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .good { color: var(--ok); } .bad { color: var(--red); }
+  .link { min-height: 44px; font-size: 13px; }
+
+  /* Always takes its space, so the joystick never moves under the finger. */
+  #msg { height: 50px; flex: none; display: flex; align-items: center; justify-content: center; text-align: center; padding: 4px 10px;
+    border-radius: 10px; border: 1.5px solid var(--line); font-size: 13px; overflow: hidden; }
+  #msg.alarm { background: var(--red); border-color: var(--red); color: #fff; font-size: 14px; }
+
+  #joyBox { flex: 1; min-height: 170px; display: grid; place-items: center; container-type: size; }
+  #joy { width: min(100cqw, 100cqh, 330px); aspect-ratio: 1; border-radius: 50%; border: 3px solid var(--ink); position: relative; touch-action: none; cursor: grab;
+    background: linear-gradient(var(--line), var(--line)) 50% 50% / 1.5px 78% no-repeat, linear-gradient(var(--line), var(--line)) 50% 50% / 78% 1.5px no-repeat, #fafafa; }
+  #joy.off { border-color: var(--line); opacity: .45; cursor: not-allowed; }
+  #knob { position: absolute; left: 32%; top: 32%; width: 36%; height: 36%; border-radius: 50%; background: var(--ink); pointer-events: none; }
+  #joy.off #knob { background: #9a9a9a; }
+
+  .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .seg button { min-height: 52px; font-size: 16px; letter-spacing: 1px; }
+  .seg button[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: #fff; }
+  #speedRow { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; min-height: 44px; }
+  #speed { width: 100%; height: 40px; accent-color: var(--ink); margin: 0; touch-action: pan-y; }
+  #speedVal { width: 4ch; text-align: right; }
+
+  #strip { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; border: 1.5px solid var(--ink); border-radius: 10px; }
+  #strip div { padding: 5px 7px; min-width: 0; }
+  #strip div + div { border-left: 1px solid var(--line); }
+  #strip small { display: block; font-size: 10px; color: var(--dim); }
+  #strip span { display: block; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #strip .last { grid-column: 1 / -1; border-left: 0 !important; border-top: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  #strip .last span { font-size: 12px; }
+  #limitsBtn { min-height: 40px; font-size: 11px; padding: 0 9px; flex: none; }
+
+  #estop { flex: none; width: 100%; min-height: 84px; border: 0; border-radius: 14px; background: var(--red); color: #fff; font-size: 23px; letter-spacing: 1px; touch-action: none; }
+  #estop:active, #estop.hit { background: #8f1218; }
+
+  /* The dialog leaves the ESTOP button uncovered and usable. */
+  #shade { position: fixed; inset: 0 0 calc(102px + env(safe-area-inset-bottom)); background: rgba(0,0,0,.45); display: grid; place-items: center; padding: 16px; }
+  #shade[hidden] { display: none; }
+  #dialog { background: #fff; border: 2px solid var(--ink); border-radius: 14px; padding: 18px; width: 100%; max-width: 380px; }
+  #dialog p { margin: 0 0 16px; font-size: 17px; }
+  #dialog label { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+  #dialog input { width: 100px; min-height: 44px; border: 1.5px solid var(--ink); border-radius: 8px; padding: 0 8px; font-size: 16px; }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  #yes { background: var(--ink); color: #fff; }
+  @media (max-height: 640px) { #estop { min-height: 64px; } #shade { bottom: calc(82px + env(safe-area-inset-bottom)); } .seg button { min-height: 44px; } #app, #main { gap: 6px; } #msg { height: 42px; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="main">
+    <header><h1>R3 CONTROLLER</h1><div><button id="export">EXPORT CSV</button><button id="demo" aria-pressed="false">DEMO</button></div></header>
+    <section id="robots" aria-label="Robots">
+      <div class="robot" id="rA"><button class="pick" id="pickA"><b>A</b><span id="linkA"></span><span id="batA"></span></button><button class="link" id="conA">Connect</button></div>
+      <div class="robot" id="rB"><button class="pick" id="pickB"><b>B</b><span id="linkB"></span><span id="batB"></span></button><button class="link" id="conB">Connect</button></div>
+    </section>
+    <div id="msg" role="status" aria-live="assertive"></div>
+    <div id="joyBox"><div id="joy" class="off" role="application" aria-label="Joystick"><div id="knob"></div></div></div>
+    <div class="seg" role="group" aria-label="Mode">
+      <button id="manual" aria-pressed="false">MANUAL</button><button id="auto" aria-pressed="false">AUTO</button>
+    </div>
+    <div id="speedRow"><label for="speed">SPEED</label><input id="speed" type="range" min="0" max="2" step="1" value="0"><output id="speedVal" for="speed">25%</output></div>
+    <section id="strip" aria-label="Robot status">
+      <div><small>STATE</small><span id="sSt">--</span></div><div><small>TEMP</small><span id="sT">--</span></div>
+      <div><small>GAS</small><span id="sGas">--</span></div><div><small>VIBRATION</small><span id="sVib">--</span></div>
+      <div class="last"><span id="sLast">No alarm or SOS yet</span><button id="limitsBtn">ALARM LIMITS</button></div>
+    </section>
+  </div>
+  <button id="estop">EMERGENCY STOP</button>
+</div>
+<div id="shade" hidden><form id="dialog" role="dialog" aria-labelledby="ask" novalidate>
+  <p id="ask"></p>
+  <div id="limits" hidden>
+    <label>Temperature above, °C <input id="limT" type="number" inputmode="decimal" step="any"></label>
+    <label>Gas above, raw <input id="limGas" type="number" inputmode="numeric" step="any"></label>
+  </div>
+  <div class="actions"><button type="button" id="no">Cancel</button><button type="submit" id="yes">OK</button></div>
+</form></div>
+
+<script>
+'use strict';
+/* ============================ 1. SETTINGS ============================ */
+const SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+const RX = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';   // app -> robot
+const TX = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';   // robot -> app
+const NAMES = { A: 'InspBot-A', B: 'InspBot-B' };
+const DRIVE_MS = 100;       // DRIVE repeat while the joystick is held
+const STALE_MS = 3500;      // robots report every second; older than this = not reporting
+const REPLY_MS = 4000;      // how long a mode change may take to show up
+const SPEEDS = [25, 50, 70];
+const DEADZONE = 0.12;
+const limits = { t: 45, gas: 1500 };
+try {
+  const saved = JSON.parse(localStorage.getItem('r3.limits'));
+  for (const k of ['t', 'gas']) if (saved && Number.isFinite(saved[k])) limits[k] = saved[k];
+} catch { /* first start, or storage is blocked */ }
+
+const $ = (id) => document.getElementById(id);
+const vibrate = (pattern) => { try { navigator.vibrate?.(pattern); } catch { /* not supported */ } };
+
+/* ============================ 2. ROBOTS AND MESSAGES ============================ */
+const newRobot = (id) => ({
+  id, link: null, device: null, connecting: false, lost: false,
+  s: null, at: 0,           // last status and when it came
+  estop: false,             // locked after ESTOP until MANUAL or AUTO is pressed
+  want: null, wantAt: 0,    // requested mode, until the robot reports it
+  alarms: {}, buzzed: 0,
+  took: '',                 // job stopped by the last ESTOP or takeover, for the log
+});
+const robots = { A: newRobot('A'), B: newRobot('B') };
+const all = Object.values(robots);
+let selected = 'A', demo = false, note = null, lastEvent = '';
+
+const fresh = (r) => !!r.link && !!r.s && Date.now() - r.at < STALE_MS;
+const canDrive = (r) => fresh(r) && r.s.mode === 'MANUAL' && r.s.st !== 'ESTOP' && !r.estop && !r.want;
+const word = (v) => typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, 40) : '';
+const clock = () => new Date().toTimeString().slice(0, 8);
+function say(text, bad = false) { note = { text, bad, until: Date.now() + 5000 }; draw(); }
+function remember(text) { lastEvent = clock() + ' ' + text; }
+
+function onLine(r, line) {
+  let m;
+  try { m = JSON.parse(line); } catch { return; }
+  if (!m || typeof m !== 'object') return;
+  if (typeof m.ev === 'string') onEvent(r, m);
+  // Only a robot's own status counts: it decides whether the joystick may drive it.
+  else if (m.id === r.id && 'mode' in m) onStatus(r, m);
+  draw();
+}
+
+function onStatus(r, m) {
+  const old = r.s, job = word(old?.job), asked = r.want && m.mode === r.want;
+  r.s = m; r.at = Date.now();
+  if (old ? old.mode !== m.mode : asked) {
+    const stopped = m.mode === 'MANUAL' ? job : '';
+    if (stopped) r.took = stopped;
+    addLog(r, 'MODE', `${word(old?.mode) || '?'} to ${word(m.mode)}, ${asked ? 'this app' : 'robot or other app'}`, stopped);
+  }
+  if (old && old.st !== 'ESTOP' && m.st === 'ESTOP' && !r.estop) logRobotEstop(r, job);
+  if (m.mode === 'AUTO' && m.st !== 'ESTOP' && !r.estop) r.took = '';   // back to normal work
+  if (asked) r.want = null;
+  for (const [key, name, unit] of [['t', 'TEMP', ' °C'], ['gas', 'GAS', '']]) {
+    const high = typeof m[key] === 'number' && m[key] > limits[key];
+    if (high && !r.alarms[key]) {
+      remember(`${r.id} ALARM ${name} ${m[key]}${unit}`);
+      addLog(r, 'ALARM', `${name} ${m[key]} above ${limits[key]}`, word(m.job));
+      if (Date.now() - r.buzzed > 3000) { r.buzzed = Date.now(); vibrate([400, 150, 400]); }
+    }
+    r.alarms[key] = high ? `${name} ${m[key]}${unit}` : '';
+  }
+  if (hold && hold.r === r && !canDrive(r)) release();
+}
+
+function onEvent(r, m) {
+  const ev = word(m.ev), who = word(m.id) || r.id, job = word(m.job);
+  if (ev === 'PONG') return;
+  const about = robots[who];
+  if (ev === 'ESTOP' && about) {
+    if (!about.estop && about.s?.st !== 'ESTOP') logRobotEstop(about, word(about.s?.job) || job);
+    about.estop = true; about.want = null; if (hold?.r === about) release();
+  }
+  if (ev === 'MODE') {
+    if (about === r && r.s && typeof m.mode === 'string') onStatus(r, { ...r.s, mode: m.mode });
+    return;
+  }
+  remember([who, ev.replace(/_/g, ' '), job, m.to ? 'to ' + word(m.to) : ''].filter(Boolean).join(' '));
+}
+
+/* ============================ 3. BLUETOOTH ============================ */
+// One write at a time. ESTOP goes first, and an old DRIVE is never sent late.
+class Link {
+  constructor(write, onFail) { this.write = write; this.onFail = onFail; this.queue = []; this.drive = null; this.busy = false; this.open = true; }
+  send(text) {
+    if (!this.open) return;
+    if (text.startsWith('DRIVE')) this.drive = text;
+    else {
+      this.drive = null;
+      if (text === 'ESTOP') this.queue = [text]; else this.queue.push(text);
+    }
+    this.pump();
+  }
+  async pump() {
+    if (this.busy) return;
+    this.busy = true;
+    while (this.open && (this.queue.length || this.drive)) {
+      const text = this.queue.shift() ?? this.drive;
+      if (text === this.drive) this.drive = null;
+      for (let tries = text === 'ESTOP' ? 4 : text === 'STOP' ? 2 : 1; tries > 0; tries--) {
+        try { await this.write(text); break; }
+        catch (e) {
+          if (tries === 1 && !text.startsWith('DRIVE')) this.onFail(text);
+          else await new Promise((ok) => setTimeout(ok, 40));
+          if (!this.open || (this.queue[0] === 'ESTOP' && text !== 'ESTOP')) break;
+        }
+      }
+    }
+    this.busy = false;
+  }
+}
+function openLink(r, write) {
+  const failed = (text) => {
+    say(`${r.id}: ${text} was NOT sent`, true);
+    if (text === 'ESTOP' && r.estopRow) { r.estopRow.detail = 'pressed in this app, NOT delivered'; saveLog(); }
+  };
+  Object.assign(r, { link: new Link(write, failed), took: '', lost: false, connecting: false, s: null, at: 0, estop: false, want: null, alarms: {} });
+  r.link.send('PING');
+  draw();
+}
+function closeLink(r, lost) {
+  const had = !!r.link;
+  if (hold?.r === r) release();
+  if (dialogFor === r) closeDialog();
+  if (r.link) r.link.open = false;
+  Object.assign(r, { link: null, connecting: false, s: null, want: null, alarms: {} });
+  if (had && lost) { r.lost = true; remember(`${r.id} LINK LOST`); vibrate([600, 150, 600]); }
+  draw();
+}
+
+async function connect(r) {
+  if (!navigator.bluetooth) { say(noBluetooth(), true); return; }
+  try {
+    r.connecting = true; draw();
+    if (!r.device) {
+      r.device = await navigator.bluetooth.requestDevice({ filters: [{ name: NAMES[r.id] }], optionalServices: [SERVICE] });
+      const device = r.device;
+      device.addEventListener('gattserverdisconnected', () => { if (r.device === device && r.link) closeLink(r, true); });
+    }
+    const gatt = await r.device.gatt.connect();
+    const service = await gatt.getPrimaryService(SERVICE);
+    const rx = await service.getCharacteristic(RX), tx = await service.getCharacteristic(TX);
+    const decoder = new TextDecoder();
+    let buffer = '';
+    tx.addEventListener('characteristicvaluechanged', (e) => {
+      if (!r.link) return;
+      buffer += decoder.decode(e.target.value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop().slice(-2000);
+      for (const line of lines) if (line.trim()) onLine(r, line);
+    });
+    await tx.startNotifications();
+    if (!gatt.connected) throw new Error('The robot disconnected.');
+    const encoder = new TextEncoder();
+    openLink(r, (text) => {
+      const bytes = encoder.encode(text + '\n');
+      const quick = rx.properties.writeWithoutResponse && (text.startsWith('DRIVE') || !rx.properties.write);
+      return quick ? rx.writeValueWithoutResponse(bytes) : rx.writeValueWithResponse(bytes);
+    });
+  } catch (e) {
+    r.connecting = false;
+    const picked = !!r.device;
+    try { r.device?.gatt.disconnect(); } catch { /* was not connected */ }
+    r.device = null;     // the next try opens the device list again
+    if (e.name === 'NotFoundError' && !picked) say(`${NAMES[r.id]} was not chosen. Is it switched on and near?`);
+    else say(`${NAMES[r.id]}: could not connect. ${e.message}`, true);
+  }
+}
+function disconnect(r) {
+  if (hold?.r === r) release();
+  const device = r.device;
+  setTimeout(() => { closeLink(r, false); try { device?.gatt.disconnect(); } catch { /* already gone */ } }, 80); // lets STOP go out first
+}
+const noBluetooth = () => window.isSecureContext
+  ? 'This browser has no Web Bluetooth. Use Chrome on Android or a laptop (not iPhone Safari).'
+  : 'Bluetooth needs a secure page. Open this app with https://';
+
+/* ============================ 4. DEMO ROBOTS ============================ */
+const demoBots = {};
+function demoStart() {
+  for (const r of all) {
+    const d = demoBots[r.id] = { id: r.id, v: 7.62, i: 0.41, soc: r.id === 'A' ? 72 : 88, wh: 0.83, t: 31.5, gas: 410, vib: 0.12, x: 2, y: 1, hd: 90,
+      st: r.id === 'A' ? 'GOING' : 'DOCKED', job: r.id === 'A' ? 'M3' : '', mode: 'AUTO', n: 0, l: 0, right: 0, heard: 0 };
+    const tell = (o) => { if (demo && r.link) onLine(r, JSON.stringify(o)); };
+    const status = () => { const { n, l, right, heard, ...s } = d; tell(s); };
+    d.command = (text) => {
+      const [c, a, b] = text.split(' ');
+      if (c === 'PING') tell({ id: d.id, ev: 'PONG' });
+      else if (c === 'ESTOP') { d.l = d.right = 0; d.st = 'ESTOP'; d.job = ''; tell({ id: d.id, ev: 'ESTOP' }); status(); }
+      else if (c === 'MODE') { d.mode = a; d.l = d.right = 0; d.job = ''; d.st = a === 'MANUAL' ? 'MANUAL' : 'DOCKING'; d.n = 0; tell({ id: d.id, ev: 'MODE', mode: a }); status(); }
+      else if (c === 'DRIVE' && d.mode === 'MANUAL' && d.st !== 'ESTOP') { d.l = +a; d.right = +b; d.heard = Date.now(); }
+      else if (c === 'STOP') d.l = d.right = 0;
+    };
+    d.timer = setInterval(() => {
+      d.n++;
+      if (Date.now() - d.heard > 300) d.l = d.right = 0;   // same dead-man rule as the robot
+      const load = Math.max(Math.abs(d.l), Math.abs(d.right)) / 100;
+      const moving = load > 0 || d.st === 'GOING';
+      d.vib = +(moving ? 0.1 + load * 0.4 + Math.random() * 0.05 : 0.02).toFixed(2);
+      d.t = +(31 + load * 4 + Math.random()).toFixed(1);
+      d.gas = Math.round(400 + Math.random() * 30);
+      if (d.id === 'B' && d.n % 40 >= 20 && d.n % 40 < 25) d.gas = 1720;          // shows the alarm
+      if (d.id === 'A' && d.n === 12 && d.job) tell({ id: 'A', ev: 'SOS_OFFER', job: d.job, to: 'B' });
+      if (d.id === 'B' && d.n === 14) tell({ id: 'B', ev: 'ACCEPT', job: 'M3' });
+      if (d.st === 'DOCKING' && d.n > 5) d.st = 'DOCKED';
+      status();
+    }, 1000);
+    openLink(r, async (text) => d.command(text));
+    status();
+  }
+}
+function toggleDemo() {
+  if (!demo && all.some((r) => r.link || r.connecting)) { say('Disconnect the real robots before starting the demo.'); return; }
+  demo = !demo;
+  if (demo) demoStart();
+  else for (const r of all) { clearInterval(demoBots[r.id].timer); closeLink(r, false); r.lost = false; }
+  lastEvent = ''; note = null;
+  draw();
+}
+
+/* ============================ 5. JOYSTICK (dead-man control) ============================ */
+let hold = null;   // { r, pointer, x, y, timer } only while the joystick is held
+function wheels(x, y) {               // x right, y forward, both -1..1
+  if (Math.hypot(x, y) < DEADZONE) return [0, 0];
+  const l = y + x, r = y - x, k = SPEEDS[$('speed').value] / Math.max(1, Math.abs(l), Math.abs(r));
+  return [Math.round(l * k) || 0, Math.round(r * k) || 0];
+}
+function sendDrive() {
+  if (!hold) return;
+  if (!canDrive(hold.r)) { release(); return; }
+  hold.r.link.send('DRIVE ' + wheels(hold.x, hold.y).join(' '));
+}
+function track(e) {
+  const box = $('joy').getBoundingClientRect(), max = box.width * 0.32;
+  let x = (e.clientX - box.left - box.width / 2) / max, y = -(e.clientY - box.top - box.height / 2) / max;
+  const far = Math.max(1, Math.hypot(x, y));
+  hold.x = x / far; hold.y = y / far;
+  $('knob').style.transform = `translate(${hold.x * max}px, ${-hold.y * max}px)`;
+}
+function release() {
+  if (!hold) return;
+  const { r, timer, row } = hold;
+  hold = null;
+  clearInterval(timer);
+  $('knob').style.transform = '';
+  // STOP once. Not in AUTO: this app must not disturb the robot's own job.
+  if (r.link && r.s?.mode === 'MANUAL') r.link.send('STOP');
+  row.end = Date.now();
+  pushLog(row);
+}
+$('joy').addEventListener('pointerdown', (e) => {
+  const r = robots[selected];
+  if (hold || e.button > 0 || !canDrive(r)) return;
+  e.preventDefault();
+  hold = { r, pointer: e.pointerId, x: 0, y: 0, row: logRow(r, 'DRIVE', 'joystick held', r.took) };
+  try { $('joy').setPointerCapture(e.pointerId); } catch { /* finger already gone */ }
+  track(e);
+  hold.timer = setInterval(sendDrive, DRIVE_MS);
+  sendDrive();
+});
+$('joy').addEventListener('pointermove', (e) => { if (hold?.pointer === e.pointerId) track(e); });
+for (const t of ['pointerup', 'pointercancel', 'lostpointercapture'])
+  $('joy').addEventListener(t, (e) => { if (hold?.pointer === e.pointerId) release(); });
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
+for (const t of ['blur', 'pagehide']) window.addEventListener(t, release);
+
+/* ============================ 6. MODE, ESTOP, BUTTONS ============================ */
+function estop() {
+  release();
+  closeDialog();
+  const linked = all.filter((r) => r.link);
+  const rows = linked.map((r) => logRow(r, 'ESTOP', 'pressed in this app', word(r.s?.job)));
+  linked.forEach((r, i) => { r.estopRow = rows[i]; r.estop = true; r.want = null; r.link.send('ESTOP'); });
+  linked.forEach((r, i) => { if (rows[i].job) r.took = rows[i].job; pushLog(rows[i]); });   // after sending: the log never delays ESTOP
+  vibrate(200);
+  $('estop').classList.add('hit');
+  setTimeout(() => $('estop').classList.remove('hit'), 250);
+  if (!linked.length) { say('No robot is connected: ESTOP was not sent.', true); return; }
+  remember('ESTOP sent to ' + linked.map((r) => r.id).join(' and '));
+  draw();
+}
+$('estop').addEventListener('pointerdown', (e) => { if (e.button === 0) { e.preventDefault(); estop(); } });
+$('estop').addEventListener('click', (e) => { if (e.detail === 0) estop(); });   // keyboard
+
+let dialogFor = null, onYes = null;
+function ask(r, text, yes, action, form = false) {
+  release();
+  dialogFor = r; onYes = action;
+  $('ask').textContent = text; $('yes').textContent = yes; $('limits').hidden = !form;
+  $('shade').hidden = false;
+  $('no').focus();
+}
+function closeDialog() { $('shade').hidden = true; dialogFor = onYes = null; }
+$('no').onclick = closeDialog;
+$('dialog').onsubmit = (e) => { e.preventDefault(); const action = onYes; closeDialog(); action?.(); };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDialog(); });
+
+function setMode(r, mode) {
+  if (!r.link) return;
+  release();
+  r.want = mode; r.wantAt = Date.now(); r.estop = false;
+  r.link.send('MODE ' + mode);
+  draw();
+}
+$('manual').onclick = () => {
+  const r = robots[selected], job = word(r.s?.job);
+  if (r.s?.mode === 'AUTO' && job) ask(r, `Stop job ${job} and take control?`, 'Take control', () => setMode(r, 'MANUAL'));
+  else if (r.s?.mode !== 'MANUAL' || r.estop || r.s.st === 'ESTOP') setMode(r, 'MANUAL');
+};
+$('auto').onclick = () => {
+  const r = robots[selected];
+  if (r.s?.mode !== 'AUTO' || r.estop || r.s.st === 'ESTOP')
+    ask(r, 'Robot will return to the dock to reset its position.', 'Return to dock', () => setMode(r, 'AUTO'));
+};
+$('limitsBtn').onclick = () => {
+  $('limT').value = limits.t; $('limGas').value = limits.gas;
+  ask(null, 'Alarm limits for both robots', 'Save', () => {
+    const t = $('limT').valueAsNumber, gas = $('limGas').valueAsNumber;
+    if (!Number.isFinite(t) || !Number.isFinite(gas)) { say('Alarm limits were not changed: enter two numbers.', true); return; }
+    limits.t = t; limits.gas = gas;
+    try { localStorage.setItem('r3.limits', JSON.stringify(limits)); } catch { /* kept until the app closes */ }
+    say('Alarm limits saved.');
+  }, true);
+};
+for (const r of all) {
+  $('pick' + r.id).onclick = () => { if (selected !== r.id) { release(); closeDialog(); selected = r.id; draw(); } };
+  $('con' + r.id).onclick = () => {
+    if (demo) say('This is the demo. Tap DEMO to leave it.');
+    else if (r.link) disconnect(r);
+    else if (r.connecting) { try { r.device?.gatt.disconnect(); } catch { /* not open yet */ } }
+    else connect(r);
+  };
+}
+$('demo').onclick = toggleDemo;
+$('speed').oninput = () => { $('speedVal').textContent = SPEEDS[$('speed').value] + '%'; };
+
+/* ============================ 7. SCREEN ============================ */
+function hint(r) {
+  if (!navigator.bluetooth && !demo) return noBluetooth() + ' You can still try DEMO.';
+  if (!r.link) return `Connect Robot ${r.id} to begin.`;
+  if (r.estop || r.s?.st === 'ESTOP') return `Robot ${r.id} is stopped. Press MANUAL to drive again.`;
+  if (r.want) return `Waiting for Robot ${r.id} to report ${r.want}...`;
+  if (!fresh(r)) return `Waiting for status from Robot ${r.id}. Joystick is off.`;
+  if (r.s.mode !== 'MANUAL') return `Robot ${r.id} is in ${word(r.s.mode)}. Press MANUAL to drive.`;
+  return `Robot ${r.id} is in MANUAL. Hold the joystick to drive.`;
+}
+function draw() {
+  const r = robots[selected], now = Date.now();
+  for (const q of all) {
+    const live = fresh(q);
+    $('r' + q.id).classList.toggle('on', q === r);
+    $('pick' + q.id).setAttribute('aria-pressed', q === r);
+    const l = $('link' + q.id);
+    l.textContent = q.link ? (demo ? 'Demo' : live ? 'Connected' : 'No status') : q.connecting ? 'Connecting' : q.lost ? 'LINK LOST' : 'Not connected';
+    l.className = q.link && live ? 'good' : q.lost ? 'bad' : '';
+    $('bat' + q.id).textContent = 'Battery ' + (live && Number.isFinite(q.s.soc) ? Math.round(q.s.soc) + '%' : '--');
+    $('con' + q.id).textContent = q.link ? 'Disconnect' : q.connecting ? 'Cancel' : 'Connect';
+  }
+  $('demo').setAttribute('aria-pressed', demo);
+  $('demo').textContent = demo ? 'DEMO ON' : 'DEMO';
+
+  // Most urgent first: lost link, alarms, then short notes and the hint.
+  if (note && note.until < now) note = null;
+  const urgent = [
+    ...all.filter((q) => q.lost).map((q) => `LINK LOST: Robot ${q.id}`),
+    ...(note?.bad ? [note.text] : []),
+    ...all.flatMap((q) => fresh(q) ? Object.values(q.alarms).filter(Boolean).map((a) => `ALARM ${q.id}: ${a}`) : []),
+  ];
+  const text = urgent.length ? urgent.join(' | ') : note ? note.text : hint(r);
+  if ($('msg').textContent !== text) $('msg').textContent = text;
+  $('msg').className = urgent.length ? 'alarm' : '';
+
+  $('joy').classList.toggle('off', !canDrive(r));
+  $('joy').setAttribute('aria-disabled', !canDrive(r));
+  const mode = fresh(r) ? r.s.mode : '';
+  for (const [id, m] of [['manual', 'MANUAL'], ['auto', 'AUTO']]) {
+    $(id).disabled = !r.link;
+    $(id).setAttribute('aria-pressed', mode === m);
+  }
+  const s = fresh(r) ? r.s : {};
+  const show = (id, v, unit = '') => { $(id).textContent = v === undefined || v === null || v === '' ? '--' : word(v) + unit; };
+  show('sSt', s.st); show('sT', s.t, '°C'); show('sGas', s.gas); show('sVib', s.vib);
+  $('sT').className = r.alarms.t && fresh(r) ? 'bad' : ''; $('sGas').className = r.alarms.gas && fresh(r) ? 'bad' : '';
+  $('sLast').textContent = lastEvent || 'No alarm or SOS yet';
+}
+
+/* ============================ 8. LOG FOR THE PAPER ============================ */
+// job = the job that was interrupted (ESTOP, MODE, DRIVE) or was running (ALARM).
+const COLUMNS = ['timestamp', 'robot', 'event', 'detail', 'battery_pct', 'job', 'start', 'end', 'duration_s', 'demo'];
+let log = [], logSaved = true;
+try { const saved = JSON.parse(localStorage.getItem('r3.log')); if (Array.isArray(saved)) log = saved; } catch { /* first start */ }
+
+function logRow(r, event, detail, job) {
+  return { at: Date.now(), robot: r.id, event, detail, battery: Number.isFinite(r.s?.soc) ? r.s.soc : '', job, demo };
+}
+function pushLog(row) { log.push(row); saveLog(); }
+function addLog(r, event, detail, job) { pushLog(logRow(r, event, detail, job)); }
+function logRobotEstop(r, job) { if (job) r.took = job; addLog(r, 'ESTOP', 'reported by robot', job); }
+function saveLog() {
+  try { localStorage.setItem('r3.log', JSON.stringify(log)); logSaved = true; }
+  catch { if (logSaved) say('The log cannot be saved on this device. Export the CSV before closing.', true); logSaved = false; }
+}
+function stamp(ms) {      // local time, readable by Excel and Python
+  const d = new Date(ms), p = (n, w = 2) => String(n).padStart(w, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`;
+}
+function csv() {
+  const cell = (v) => { const s = String(v).replace(/^[=+@-]/, "'$&"); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const rows = log.map((q) => [stamp(q.at), q.robot, q.event, q.detail, q.battery, q.job,
+    ...(q.end ? [stamp(q.at), stamp(q.end), ((q.end - q.at) / 1000).toFixed(1)] : ['', '', '']), q.demo ? 'yes' : 'no']);
+  return [COLUMNS, ...rows].map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n';
+}
+$('export').onclick = () => {
+  if (!log.length) { say('Nothing is logged yet.'); return; }
+  const a = document.createElement('a'), url = URL.createObjectURL(new Blob([csv()], { type: 'text/csv' }));
+  a.href = url; a.download = `r3-log-${stamp(Date.now()).slice(0, 19).replace(/[: ]/g, '-')}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  say(`Exported ${log.length} log rows.`);
+};
+
+setInterval(() => {
+  for (const r of all) {
+    if (r.want && Date.now() - r.wantAt > REPLY_MS) { say(`Robot ${r.id} did not confirm ${r.want}.`, true); r.want = null; }
+    if (r.link && !fresh(r) && !demo) r.link.send('PING');   // quiet robot: ask if it is there
+  }
+  draw();
+}, 1000);
+draw();
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
