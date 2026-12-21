@@ -61,23 +61,24 @@ Tap **CONNECT** in the top right to scan. Devices that advertise the robot's UAR
 
 | Control | Behaviour |
 |---|---|
-| A · B · BOTH | Pick which robot the joystick drives. Connect a robot to each of A and B; **BOTH** drives them together. In BOTH mode, tap the screen to switch which robot's readings are shown. |
+| A · B · BOTH | Pick which robot the joystick drives. Connect a robot to each of A and B; **BOTH** drives them together. |
+| SWITCH ROBOT | On the digital screen. Goes from one robot to the other. In BOTH mode it only changes which robot's readings are shown. |
 | CONNECT chip | Connect the robot on screen. The list shows **every** nearby device: Bluetooth LE devices of any kind, plus classic Bluetooth HC-05 / HC-06 modules on Android (pair them first in Android settings, PIN usually 1234). |
 | Lock | When on (the default), the app remembers the robot, reconnects automatically on start-up or if the link drops, and won't use any other device for that slot until you tap **Unlock**. |
 | Joystick | 8-way: drag the knob toward any of the 8 arrows (up, down, left, right and the 4 diagonals). It snaps onto that line so the robot gets a steady command; let go and it springs back and the robot stops. |
 | SPD − / SPD + | Changes speed in steps of 10% (range 10–100%). |
-| LIGHT | Toggles the light. |
+| TEMP | Shows the robot's temperature. Turns red when it is too hot. |
 | HORN | Sounds while held. |
-| MANUAL | Switches between manual and auto mode. In auto mode the joystick is disabled. |
-| TEST | Asks the robot to run a self-test. The result shows on the screen's ticker. |
+| MANUAL | Drive with the joystick. |
+| AUTO DRIVE | The robot drives itself, if its firmware supports it (`MODE:AUTO`). The joystick is off. The screen shows what the robot reports: waiting for the tape, driving or off. It ends on MANUAL, E-STOP, an obstacle ahead, too much tilt or heat, or a lost link, and never restarts by itself. |
 | E-STOP | Fires on touch-down, stops **both** robots and latches. Hold for 1 second to reset. |
 
 The digital screen in the middle shows:
 
-- the link, signal strength, light and battery
+- the link, signal strength and battery
 - speed in seven-segment digits, with the current command
 - a top view of the robot with parking-sensor arcs front and rear, plus the left and right IR sensors
-- a tilt gauge and a temperature bar
+- a tilt gauge, and line, wheel and gas readings if the robot sends them
 - a status ticker: ALL CLEAR, warnings or alerts
 
 The safety rules live in [lib/robot/safety.dart](lib/robot/safety.dart):
@@ -92,10 +93,19 @@ A blocked direction's arrow on the joystick turns red, and the screen shows "BLO
 
 The app and robot exchange ASCII lines ending in `\n`. The full list is in [lib/robot/protocol.dart](lib/robot/protocol.dart).
 
-- App → robot: `MOVE:F|B|L|R|S`, `SPD:60`, `LIGHT:1`, `HORN:1`, `MODE:MANUAL|AUTO`, `TEST`, `ESTOP`, `RESET`, `PING`
-- Robot → app: `TEL:BAT=91;FRONT=42;REAR=61;IRL=0;IRR=0;TILT=3;TEMP=34`, `TEST:PASS`, `TEST:FAIL:<reason>`
+- App → robot: `MOVE:F|B|L|R|S`, `SPD:60`, `HORN:1`, `MODE:MANUAL|AUTO`, `ESTOP`, `RESET`, `PING`
+- Robot → app: `TEL:BAT=91;FRONT=42;REAR=61;IRL=0;IRR=0;TILT=3;TEMP=34;AUTO=RUN`
 
 While connected, the app sends a `MOVE` or `PING` every 150 ms. **The robot must stop if it hears nothing for 500 ms.** This deadman rule is what stops the robot if the phone drops the link.
+
+## With Path Supervisor (Wi-Fi)
+
+A robot accepts one Bluetooth connection at a time. When the [Path Supervisor](https://github.com/madankumar16/path-supervisor) desktop app is connected to the robots, drive them through it instead:
+
+1. On the PC, open Path Supervisor and press **Ctrl+Shift+P**. It shows an address and a 6-digit code.
+2. In R3, tap **Connect**, choose **Through Path Supervisor**, and enter both. The phone and the PC must be on the same Wi-Fi.
+
+Moving the joystick takes over from a route that Path Supervisor is driving, and E-STOP stops it. In a browser this works only on the same PC, with the address `localhost`. The code is in [lib/robot/hub_link.dart](lib/robot/hub_link.dart).
 
 ## Robot firmware
 

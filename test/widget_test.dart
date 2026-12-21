@@ -8,8 +8,13 @@ import 'package:r3_controller/robot/robot_link.dart';
 import 'package:r3_controller/theme.dart';
 import 'package:r3_controller/ui/controller_screen.dart';
 import 'package:r3_controller/ui/digital_screen.dart';
+import 'package:r3_controller/ui/dot_text.dart';
 import 'package:r3_controller/ui/joystick.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// Finds dot-matrix text.
+Finder dot(String text) =>
+    find.byWidgetPredicate((w) => w is DotText && w.text == text, description: 'DotText "$text"');
 
 /// A connected robot that just records what the app sends.
 class FakeLink implements RobotLink {
@@ -65,10 +70,10 @@ void main() {
     await pumpScreen(tester, f);
 
     for (final label in [
-      'A', 'B', 'BOTH', 'CONNECT A', 'SPEED', 'SPD −', 'SPD +', 'LIGHT',
-      'HORN', 'MANUAL', 'TEST', 'E-STOP', 'NO LINK - TAP CONNECT',
+      'A', 'B', 'BOTH', 'CONNECT A', 'SPEED', 'SPD −', 'SPD +', 'TEMP',
+      'HORN', 'MANUAL', 'AUTO', 'DRIVE', 'SWITCH ROBOT', 'E-STOP', 'NO LINK - TAP CONNECT',
     ]) {
-      expect(find.text(label), findsWidgets, reason: label);
+      expect(dot(label), findsWidgets, reason: label);
     }
     expect(find.byType(R3Joystick), findsOneWidget);
     expect(find.byType(DigitalScreen), findsOneWidget);
@@ -96,7 +101,7 @@ void main() {
     expect(la.lastMove, 'MOVE:S');
 
     // Target BOTH: both move together.
-    await tester.tap(find.text('BOTH'));
+    await tester.tap(dot('BOTH'));
     await tester.pump();
     g = await tester.startGesture(center);
     await g.moveBy(const Offset(0, -90));
@@ -109,7 +114,7 @@ void main() {
     expect(lb.lastMove, 'MOVE:S');
 
     // Target B: only B moves.
-    await tester.tap(find.descendant(of: find.byType(TargetSelector), matching: find.text('B')));
+    await tester.tap(find.descendant(of: find.byType(TargetSelector), matching: dot('B')));
     await tester.pump();
     final aBefore = la.sent.length;
     g = await tester.startGesture(center);
@@ -157,12 +162,12 @@ void main() {
     f.b.attach(lb);
     await pumpScreen(tester, f);
 
-    await tester.tap(find.text('E-STOP'));
+    await tester.tap(dot('E-STOP'));
     await tester.pump(const Duration(milliseconds: 200));
     expect(la.sent, contains(Cmd.estop));
     expect(lb.sent, contains(Cmd.estop));
-    expect(find.text('HOLD TO RESET'), findsOneWidget);
-    expect(find.text('E-STOP ACTIVE'), findsOneWidget);
+    expect(dot('HOLD TO RESET'), findsOneWidget);
+    expect(dot('E-STOP ACTIVE'), findsOneWidget);
     await finish(tester, f);
   });
 
@@ -179,9 +184,114 @@ void main() {
     await tester.pump();
     expect(la.sent, isNot(contains('MOVE:F')));
     expect(f.a.controller.commandLabel, 'BLOCKED');
-    expect(find.text('FRONT OBSTACLE'), findsOneWidget);
+    expect(dot('FRONT OBSTACLE'), findsOneWidget);
     await g.up();
     await tester.pump(const Duration(milliseconds: 300));
+    await finish(tester, f);
+  });
+
+  testWidgets('sensor row appears when the robot sends the readings', (tester) async {
+    final f = await newFleet();
+    final la = FakeLink('a');
+    f.a.attach(la);
+    await pumpScreen(tester, f);
+    expect(dot('GAS 269'), findsNothing);
+    la.emit('TEL:BAT=80;LINE=010;RPML=42;RPMR=40;GAS=269;GA=0;HA=0;TEMP=26.6');
+    await tester.pump();
+    await tester.pump();
+    for (final label in ['IR 0 1 0', 'RPM L42 R40', 'GAS 269']) {
+      expect(dot(label), findsOneWidget, reason: label);
+    }
+    expect(find.byWidgetPredicate((w) => w is SevenSegment && w.text == '27'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await finish(tester, f);
+  });
+
+  testWidgets('auto drive: starts, reports the robot state, blocks the joystick, stops on manual',
+      (tester) async {
+    final f = await newFleet();
+    final la = FakeLink('a');
+    f.a.attach(la);
+    await pumpScreen(tester, f);
+
+    await tester.tap(dot('DRIVE'));
+    await tester.pump();
+    expect(la.sent.last, 'MODE:AUTO');
+    for (final (state, text) in [('WAIT', 'AUTO: PUT ROBOT ON TAPE'), ('RUN', 'AUTO DRIVING')]) {
+      la.emit('TEL:BAT=80;AUTO=$state');
+      await tester.pump();
+      await tester.pump();
+      expect(dot(text), findsOneWidget, reason: state);
+    }
+
+    final g = await tester.startGesture(tester.getCenter(find.byType(R3Joystick)));
+    await g.moveBy(const Offset(0, -90));
+    await tester.pump();
+    expect(la.sent, isNot(contains('MOVE:F')));
+    await g.up();
+
+    await tester.tap(dot('MANUAL'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(la.sent, contains('MODE:MANUAL'));
+    expect(f.a.controller.manual, isTrue);
+    await finish(tester, f);
+  });
+
+  testWidgets('auto drive ends on E-STOP, an obstacle and a lost link', (tester) async {
+    final f = await newFleet();
+    final la = FakeLink('a');
+    f.a.attach(la);
+    await pumpScreen(tester, f);
+    final c = f.a.controller;
+
+    // E-STOP, then reset: still manual.
+    c.setManual(false);
+    f.emergencyStop();
+    expect(c.manual, isTrue);
+    expect(la.sent.last, 'MODE:MANUAL');
+    c.setManual(false);
+    expect(c.manual, isTrue, reason: 'refused while E-STOP is latched');
+
+    // Obstacle ahead (fresh fleet: the E-STOP above is latched).
+    await finish(tester, f);
+
+    final f2 = await newFleet();
+    final l2 = FakeLink('c');
+    f2.a.attach(l2);
+    await pumpScreen(tester, f2);
+    f2.setManual(false);
+    expect(f2.a.controller.manual, isFalse);
+    l2.emit('TEL:BAT=80;FRONT=10');
+    await tester.pump();
+    expect(f2.a.controller.manual, isTrue);
+    expect(l2.sent, contains('MODE:MANUAL'));
+
+    // Lost link: a reconnected robot starts in manual.
+    l2.emit('TEL:FRONT=90');
+    await tester.pump();
+    f2.setManual(false);
+    expect(f2.a.controller.manual, isFalse);
+    await l2.disconnect();
+    expect(f2.a.controller.manual, isTrue);
+    await finish(tester, f2);
+  });
+
+  testWidgets('SWITCH ROBOT goes to the other robot', (tester) async {
+    final f = await newFleet();
+    await pumpScreen(tester, f);
+    await tester.tap(dot('SWITCH ROBOT'));
+    await tester.pump();
+    expect(f.target, Target.b);
+    expect(dot('CONNECT B'), findsOneWidget);
+    await tester.tap(dot('SWITCH ROBOT'));
+    await tester.pump();
+    expect(f.target, Target.a);
+    await tester.tap(dot('BOTH'));
+    await tester.pump();
+    await tester.tap(dot('SWITCH ROBOT'));
+    await tester.pump();
+    expect(f.target, Target.both);
+    expect(f.viewed, f.b);
     await finish(tester, f);
   });
 

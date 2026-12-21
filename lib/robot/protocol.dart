@@ -6,10 +6,10 @@
 ///   MOVE:F | MOVE:B | MOVE:L | MOVE:R | MOVE:S   drive / stop
 ///   MOVE:FL | MOVE:FR | MOVE:BL | MOVE:BR         diagonals (8-way stick)
 ///   SPD:<10-100>                                 speed percent
-///   LIGHT:1 | LIGHT:0
+///   LIGHT:1 | LIGHT:0                            (not sent by the app now)
 ///   HORN:1  | HORN:0                             held while pressed
 ///   MODE:MANUAL | MODE:AUTO
-///   TEST                                         run sensor self-test
+///   TEST                                         run sensor self-test (not sent by the app now)
 ///   ESTOP | RESET                                latch / clear emergency stop
 ///   PING                                         heartbeat when idle
 ///
@@ -18,6 +18,9 @@
 ///
 /// Robot -> app:
 ///   TEL:BAT=91;FRONT=42;REAR=61;IRL=0;IRR=0;TILT=3;TEMP=34
+///     optional: LINE=010 (tape sensors L C R, raw), RPML, RPMR (wheel speed),
+///     GAS (MQ2, mV), GA=1 (gas alert), HA=1 (hotter than the room),
+///     AUTO=OFF|WAIT|RUN (auto drive: off, waiting for the tape, driving)
 ///   TEST:PASS  |  TEST:FAIL:<reason>
 library;
 
@@ -113,6 +116,13 @@ class Telemetry {
     this.irRightBlocked,
     this.tiltDeg,
     this.tempC,
+    this.line,
+    this.rpmLeft,
+    this.rpmRight,
+    this.gasMv,
+    this.gasAlert = false,
+    this.heatAlert = false,
+    this.auto,
   });
 
   static const empty = Telemetry();
@@ -124,6 +134,21 @@ class Telemetry {
   final bool? irRightBlocked;
   final int? tiltDeg;
   final int? tempC;
+
+  /// Raw tape sensors, left / centre / right, e.g. "010". These look at the
+  /// floor and are not obstacles, so they never block driving.
+  final String? line;
+  final int? rpmLeft;
+  final int? rpmRight;
+  final int? gasMv;
+  final bool gasAlert;
+  final bool heatAlert;
+
+  /// Auto drive as the robot reports it: OFF, WAIT or RUN. Null = not reported.
+  final String? auto;
+
+  bool get hasExtraSensors =>
+      line != null || rpmLeft != null || rpmRight != null || gasMv != null;
 
   /// Returns a copy updated with the keys present in [f]; others are kept.
   Telemetry merge(Map<String, String> f) {
@@ -147,6 +172,13 @@ class Telemetry {
       irRightBlocked: b('IRR', irRightBlocked),
       tiltDeg: i('TILT', tiltDeg),
       tempC: i('TEMP', tempC),
+      line: f['LINE'] ?? line,
+      rpmLeft: i('RPML', rpmLeft),
+      rpmRight: i('RPMR', rpmRight),
+      gasMv: i('GAS', gasMv),
+      gasAlert: b('GA', gasAlert) ?? false,
+      heatAlert: b('HA', heatAlert) ?? false,
+      auto: f['AUTO'] ?? auto,
     );
   }
 }

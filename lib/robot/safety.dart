@@ -23,6 +23,8 @@ class SafetyReport {
     required this.tilt,
     required this.temp,
     required this.battery,
+    this.gas = false,
+    this.heat = false,
   });
 
   factory SafetyReport.from(Telemetry t) => SafetyReport(
@@ -34,6 +36,8 @@ class SafetyReport {
             SafetyLimits.stopTiltDeg),
         temp: _above(t.tempC, SafetyLimits.warnTempC, SafetyLimits.stopTempC),
         battery: _battery(t.battery),
+        gas: t.gasAlert,
+        heat: t.heatAlert,
       );
 
   final SensorStatus front;
@@ -43,6 +47,10 @@ class SafetyReport {
   final SensorStatus tilt;
   final SensorStatus temp;
   final SensorStatus battery;
+
+  /// Reported by the robot. Shown as alerts; they do not block driving.
+  final bool gas;
+  final bool heat;
 
   /// Tilt or overheat stops every movement.
   bool get blocksAll =>
@@ -66,6 +74,8 @@ class SafetyReport {
   }
 
   List<String> get alerts => [
+        if (gas) 'GAS DETECTED',
+        if (heat) 'HOTTER THAN ROOM',
         if (front == SensorStatus.alert) 'FRONT OBSTACLE',
         if (rear == SensorStatus.alert) 'REAR OBSTACLE',
         if (irLeft == SensorStatus.alert) 'IR-L OBJECT',

@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
+import 'digital_screen.dart';
+import 'dot_text.dart';
 
-/// Soft white card that every control sits on.
+/// White panel with a black outline that every control sits on.
 class R3Surface extends StatelessWidget {
   const R3Surface({
     super.key,
@@ -13,7 +15,7 @@ class R3Surface extends StatelessWidget {
     this.enabled = true,
     this.radius = 18,
     this.borderColor,
-    this.borderWidth = 1.2,
+    this.borderWidth = 1.5,
     this.fill,
   });
 
@@ -30,7 +32,7 @@ class R3Surface extends StatelessWidget {
     final f = fill;
     final bg = f != null
         ? (pressed ? Color.lerp(f, Colors.black, 0.18)! : f)
-        : (pressed ? R3Colors.surfacePressed : R3Colors.surface);
+        : (pressed ? R3Colors.surfacePressed : R3Colors.background);
     return AnimatedOpacity(
       opacity: enabled ? 1 : 0.4,
       duration: const Duration(milliseconds: 120),
@@ -40,15 +42,7 @@ class R3Surface extends StatelessWidget {
           color: bg,
           borderRadius: BorderRadius.circular(radius),
           border: Border.all(
-              color: borderColor ?? R3Colors.border, width: borderWidth),
-          boxShadow: pressed || !enabled
-              ? const []
-              : const [
-                  BoxShadow(
-                      color: R3Colors.shadow,
-                      blurRadius: 12,
-                      offset: Offset(0, 4)),
-                ],
+              color: borderColor ?? R3Colors.text, width: borderWidth),
         ),
         child: child,
       ),
@@ -134,22 +128,19 @@ class _R3TapButtonState extends State<R3TapButton> {
 
   @override
   Widget build(BuildContext context) {
-    final fill = widget.fill ?? (widget.active ? R3Colors.accentSoft : null);
-    final fg = widget.fill != null
-        ? Colors.white
-        : (widget.active ? R3Colors.accent : R3Colors.text);
+    final fill = widget.fill ?? (widget.active ? R3Colors.text : null);
+    final fg = fill != null ? Colors.white : R3Colors.text;
     return Listener(
       behavior: HitTestBehavior.opaque,
       onPointerDown: _down,
       onPointerUp: (e) => _up(e, cancelled: false),
       onPointerCancel: (e) => _up(e, cancelled: true),
       child: R3Surface(
-        radius: 14,
+        radius: 10,
         pressed: _pointer != null,
         enabled: widget.enabled,
         fill: fill,
-        borderColor: widget.active ? R3Colors.accent : widget.fill,
-        borderWidth: widget.active ? 1.6 : 1.2,
+        borderColor: widget.fill,
         child: LayoutBuilder(builder: (context, box) {
           final size = (box.maxHeight * 0.26).clamp(10.0, 20.0);
           final icon = widget.icon;
@@ -165,14 +156,14 @@ class _R3TapButtonState extends State<R3TapButton> {
                       Icon(icon, size: size * 1.25, color: fg),
                       SizedBox(width: size * 0.35),
                     ],
-                    Text(
-                      widget.label,
-                      style: TextStyle(
-                        color: fg,
-                        fontSize: size,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: size * 0.1,
-                      ),
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final (i, line) in widget.label.split('\n').indexed) ...[
+                          if (i > 0) SizedBox(height: size * 0.4),
+                          DotText(line, height: size, color: fg),
+                        ],
+                      ],
                     ),
                   ],
                 ),
@@ -181,6 +172,51 @@ class _R3TapButtonState extends State<R3TapButton> {
           );
         }),
       ),
+    );
+  }
+}
+
+/// Live temperature of the robot on screen, in the button grid.
+class TemperatureTile extends StatelessWidget {
+  const TemperatureTile({super.key, required this.tempC, this.alert = false});
+
+  /// Null when the robot sends no temperature.
+  final int? tempC;
+  final bool alert;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = alert ? Colors.white : R3Colors.text;
+    return R3Surface(
+      radius: 10,
+      fill: alert ? R3Colors.lcdAlert : null,
+      borderColor: alert ? R3Colors.lcdAlert : null,
+      child: LayoutBuilder(builder: (context, box) {
+        final h = box.maxHeight;
+        return Center(
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: h * 0.1),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                children: [
+                  DotText('TEMP', height: h * 0.17, color: ink),
+                  SizedBox(height: h * 0.1),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      SevenSegment(
+                          text: tempC?.toString() ?? '--', height: h * 0.42, color: ink),
+                      SizedBox(width: h * 0.08),
+                      DotText('°C', height: h * 0.2, color: ink),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }),
     );
   }
 }

@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import '../robot/controller.dart';
 import '../robot/fleet.dart';
 import '../robot/robot_link.dart';
+import '../robot/safety.dart';
 import '../theme.dart';
 import 'connect_dialog.dart';
 import 'digital_screen.dart';
+import 'dot_text.dart';
 import 'joystick.dart';
 import 'widgets.dart';
 
@@ -48,25 +50,7 @@ class ControllerScreen extends StatelessWidget {
             height: headerH,
             child: Row(
               children: [
-                Text.rich(
-                  TextSpan(children: [
-                    TextSpan(
-                      text: 'R3',
-                      style: TextStyle(
-                          fontWeight: FontWeight.w900,
-                          fontSize: headerH * 0.46,
-                          color: R3Colors.text),
-                    ),
-                    TextSpan(
-                      text: '  CONTROL',
-                      style: TextStyle(
-                          fontWeight: FontWeight.w500,
-                          fontSize: headerH * 0.26,
-                          letterSpacing: headerH * 0.06,
-                          color: R3Colors.textDim),
-                    ),
-                  ]),
-                ),
+                DotText('R3 CONTROL', height: headerH * 0.36, color: R3Colors.text),
                 const Spacer(),
                 TargetSelector(fleet: f, height: headerH * 0.9),
                 const Spacer(),
@@ -100,15 +84,13 @@ class ControllerScreen extends StatelessWidget {
                 SizedBox(width: gap),
                 Expanded(
                   flex: 47,
-                  child: GestureDetector(
-                    onTap: f.target == Target.both ? f.toggleView : null,
-                    child: DigitalScreen(
-                      controller: f.view,
-                      tag: f.viewed.label,
-                      locked: f.viewed.locked,
-                      reconnecting: f.viewed.reconnecting,
-                      peer: f.target == Target.both ? f.other : null,
-                    ),
+                  child: DigitalScreen(
+                    controller: f.view,
+                    tag: f.viewed.label,
+                    locked: f.viewed.locked,
+                    reconnecting: f.viewed.reconnecting,
+                    peer: f.target == Target.both ? f.other : null,
+                    onSwitch: f.switchRobot,
                   ),
                 ),
                 SizedBox(width: gap * 1.3),
@@ -125,6 +107,7 @@ class ControllerScreen extends StatelessWidget {
     final f = fleet;
     final v = f.view;
     final connected = f.anyConnected;
+    final t = v.telemetryFresh ? v.telemetry : null;
     Widget row(Widget a, Widget b) => Expanded(
           flex: 10,
           child: Row(
@@ -150,12 +133,9 @@ class ControllerScreen extends StatelessWidget {
         ),
         spacer,
         row(
-          R3TapButton(
-            label: 'LIGHT',
-            icon: Icons.lightbulb_outline,
-            onTap: f.toggleLight,
-            active: v.light,
-            enabled: connected,
+          TemperatureTile(
+            tempC: t?.tempC,
+            alert: v.safety.temp == SensorStatus.alert || (t?.heatAlert ?? false),
           ),
           R3TapButton(
             label: 'HORN',
@@ -170,15 +150,15 @@ class ControllerScreen extends StatelessWidget {
         row(
           R3TapButton(
             label: 'MANUAL',
-            onTap: f.toggleManual,
+            onTap: () => f.setManual(true),
             active: v.manual,
             enabled: !f.estop,
           ),
           R3TapButton(
-            label: v.testPhase == TestPhase.running ? 'TESTING' : 'TEST',
-            icon: Icons.sensors,
-            onTap: f.runTest,
-            enabled: connected && !f.estop && v.testPhase != TestPhase.running,
+            label: 'AUTO\nDRIVE',
+            onTap: () => f.setManual(false),
+            active: !v.manual,
+            enabled: connected && !f.estop,
           ),
         ),
         SizedBox(height: gap),
@@ -235,20 +215,15 @@ class TargetSelector extends StatelessWidget {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: selected ? R3Colors.text : Colors.transparent,
-            borderRadius: BorderRadius.circular(height / 2),
+            borderRadius: BorderRadius.circular(7),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(label,
-                  style: TextStyle(
-                      color: fg,
-                      fontWeight: FontWeight.w800,
-                      fontSize: height * 0.3,
-                      letterSpacing: height * 0.03)),
+              DotText(label, height: height * 0.32, color: fg),
               for (final s in slots) ...[
                 SizedBox(width: height * 0.12),
-                _StatusDot(slot: s, size: height * 0.16),
+                _StatusDot(slot: s, size: height * 0.18, ink: fg),
               ],
             ],
           ),
@@ -260,9 +235,9 @@ class TargetSelector extends StatelessWidget {
       height: height,
       padding: EdgeInsets.all(height * 0.08),
       decoration: BoxDecoration(
-        color: R3Colors.surface,
-        borderRadius: BorderRadius.circular(height / 2),
-        border: Border.all(color: R3Colors.border),
+        color: R3Colors.background,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: R3Colors.text, width: 1.5),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -276,23 +251,25 @@ class TargetSelector extends StatelessWidget {
   }
 }
 
+/// Filled = connected, ring = saved but not connected, faint = no robot.
 class _StatusDot extends StatelessWidget {
-  const _StatusDot({required this.slot, required this.size});
+  const _StatusDot({required this.slot, required this.size, required this.ink});
 
   final RobotSlot slot;
   final double size;
+  final Color ink;
 
   @override
   Widget build(BuildContext context) {
-    final c = slot.controller.isConnected
-        ? R3Colors.accent
-        : slot.reconnecting || slot.locked
-            ? R3Colors.warn
-            : const Color(0xFFC3C8CF);
+    final on = slot.controller.isConnected;
+    final waiting = slot.reconnecting || slot.locked;
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: c),
+      color: on ? ink : null,
+      foregroundDecoration: on
+          ? null
+          : BoxDecoration(border: Border.all(color: waiting ? ink : ink.withAlpha(0x55))),
     );
   }
 }
@@ -321,20 +298,13 @@ class ConnectionBadge extends StatelessWidget {
             : slot.locked
                 ? 'WAITING'
                 : 'CONNECT ${slot.label}';
-    final color = connected
-        ? R3Colors.accent
-        : slot.locked
-            ? R3Colors.warn
-            : R3Colors.text;
-    final fs = height * 0.28;
+    const color = R3Colors.text;
     return GestureDetector(
       onTap: onTap,
       child: SizedBox(
         height: height,
         child: R3Surface(
-          radius: height / 2,
-          fill: connected ? R3Colors.accentSoft : null,
-          borderColor: connected ? R3Colors.accent : null,
+          radius: 10,
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: height * 0.4),
             child: Row(
@@ -348,17 +318,7 @@ class ConnectionBadge extends StatelessWidget {
                 SizedBox(width: height * 0.14),
                 ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: height * 4.2),
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: color,
-                      fontSize: fs,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: fs * 0.08,
-                    ),
-                  ),
+                  child: DotText(label, height: height * 0.3, color: color),
                 ),
                 if (slot.locked) ...[
                   SizedBox(width: height * 0.12),

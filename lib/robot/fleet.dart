@@ -176,6 +176,15 @@ class Fleet extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Goes to the other robot. In BOTH mode only the screen changes.
+  void switchRobot() {
+    if (_target == Target.both) {
+      toggleView();
+    } else {
+      setTarget(_target == Target.a ? Target.b : Target.a);
+    }
+  }
+
   // ---- Driving -------------------------------------------------------------
 
   bool get canDrive => targeted.any((s) => s.controller.canDrive);
@@ -215,29 +224,15 @@ class Fleet extends ChangeNotifier {
     }
   }
 
-  void toggleLight() {
-    final on = !view.light;
-    for (final s in targeted) {
-      s.controller.setLight(on);
-    }
-  }
-
   void setHorn(bool on) {
     for (final s in targeted) {
       s.controller.setHorn(on);
     }
   }
 
-  void toggleManual() {
-    final manual = !view.manual;
+  void setManual(bool manual) {
     for (final s in targeted) {
       s.controller.setManual(manual);
-    }
-  }
-
-  void runTest() {
-    for (final s in targeted) {
-      s.controller.runTest();
     }
   }
 

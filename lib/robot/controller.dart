@@ -7,8 +7,6 @@ import 'protocol.dart';
 import 'robot_link.dart';
 import 'safety.dart';
 
-enum TestPhase { idle, running, passed, failed }
-
 enum BannerLevel { ok, info, warn, alert }
 
 /// All controller state and every command sent to the robot.
@@ -23,8 +21,6 @@ class RobotController extends ChangeNotifier {
   LinkState _prevState = LinkState.disconnected;
   StreamSubscription<String>? _lineSub;
   Timer? _heartbeat;
-  Timer? _testTimeout;
-  Timer? _testClear;
   bool _disposed = false;
 
   Telemetry _telemetry = Telemetry.empty;
@@ -32,7 +28,6 @@ class RobotController extends ChangeNotifier {
   bool _wasFresh = false;
 
   int _speed = 60;
-  bool _light = false;
   bool _horn = false;
   bool _manual = true;
   bool _estop = false;
@@ -43,9 +38,6 @@ class RobotController extends ChangeNotifier {
 
   /// The movement last sent to the robot (null = stopped).
   Direction? _sent;
-
-  TestPhase _testPhase = TestPhase.idle;
-  String _testDetail = '';
 
   // ---- State ---------------------------------------------------------------
 
@@ -66,11 +58,9 @@ class RobotController extends ChangeNotifier {
       SafetyReport.from(telemetryFresh ? _telemetry : Telemetry.empty);
 
   int get speed => _speed;
-  bool get light => _light;
   bool get horn => _horn;
   bool get manual => _manual;
   bool get estop => _estop;
-  TestPhase get testPhase => _testPhase;
   Direction? get activeDirection => _sent;
 
   bool get canDrive => isConnected && _manual && !_estop;
@@ -92,19 +82,6 @@ class RobotController extends ChangeNotifier {
       return (text: 'CONNECTING...', level: BannerLevel.info);
     }
     if (!isConnected) return (text: 'NO LINK - TAP CONNECT', level: BannerLevel.warn);
-    switch (_testPhase) {
-      case TestPhase.running:
-        return (text: 'TESTING SENSORS...', level: BannerLevel.info);
-      case TestPhase.passed:
-        return (text: 'SENSOR TEST PASS', level: BannerLevel.ok);
-      case TestPhase.failed:
-        return (
-          text: _testDetail.isEmpty ? 'SENSOR TEST FAIL' : 'TEST FAIL: $_testDetail',
-          level: BannerLevel.alert,
-        );
-      case TestPhase.idle:
-        break;
-    }
     if (!telemetryFresh) return (text: 'NO SENSOR DATA', level: BannerLevel.warn);
     final s = safety;
     if (s.alerts.isNotEmpty) {
@@ -113,7 +90,17 @@ class RobotController extends ChangeNotifier {
     if (s.warnings.isNotEmpty) {
       return (text: 'CAUTION: ${s.warnings.join(' / ')}', level: BannerLevel.warn);
     }
-    if (!_manual) return (text: 'AUTO MODE', level: BannerLevel.info);
+    if (!_manual) {
+      return (
+        text: switch (_telemetry.auto) {
+          'RUN' => 'AUTO DRIVING',
+          'WAIT' => 'AUTO: PUT ROBOT ON TAPE',
+          'OFF' => 'AUTO OFF - PRESS AGAIN',
+          _ => 'AUTO SENT - NO REPLY',
+        },
+        level: BannerLevel.info,
+      );
+    }
     return (text: 'ALL CLEAR', level: BannerLevel.ok);
   }
 
@@ -157,6 +144,7 @@ class RobotController extends ChangeNotifier {
     _held.clear();
     _sent = null;
     _horn = false;
+    _manual = true; // a new link never starts in auto drive
     _telemetry = Telemetry.empty;
     _lastTelemetryAt = null;
     _wasFresh = false;
@@ -170,7 +158,6 @@ class RobotController extends ChangeNotifier {
       // Bring the robot in line with what the app shows.
       _send(_estop ? Cmd.estop : Cmd.move(null));
       _send(Cmd.speed(_speed));
-      _send(Cmd.light(_light));
       _send(Cmd.mode(manual: _manual));
     } else if (now == LinkState.disconnected) {
       _resetDriveState();
@@ -185,12 +172,10 @@ class RobotController extends ChangeNotifier {
         _telemetry = _telemetry.merge(fields);
         _lastTelemetryAt = DateTime.now();
         _wasFresh = true;
+        // Auto drive ends when something is ahead, or on tilt / overheating.
+        if (!_manual && !safety.allows(Direction.forward)) setManual(true);
         _pushMovement(); // re-check safety; stops if now blocked
-      case TestResultMessage(:final passed, :final detail):
-        if (_testPhase == TestPhase.running) {
-          _testTimeout?.cancel();
-          _finishTest(passed ? TestPhase.passed : TestPhase.failed, detail);
-        }
+      case TestResultMessage(): // the app no longer starts a test
       case UnknownMessage():
         break;
     }
@@ -266,52 +251,22 @@ class RobotController extends ChangeNotifier {
     _notify();
   }
 
-  void toggleLight() => setLight(!_light);
-
-  void setLight(bool on) {
-    if (_light == on) return;
-    _light = on;
-    _send(Cmd.light(on));
-    _notify();
-  }
-
+  /// Manual (joystick) or auto drive. Pressing auto again asks the robot again,
+  /// for example after it lost the tape.
   void setManual(bool manual) {
-    if (_manual != manual) toggleManual();
+    if (manual && _manual) return;
+    if (!manual && (!isConnected || _estop || !safety.allows(Direction.forward))) return;
+    _manual = manual;
+    if (!manual) _held.clear();
+    _pushMovement(); // stops the joystick's movement first
+    _send(Cmd.mode(manual: manual));
+    _notify();
   }
 
   void setHorn(bool on) {
     if (_horn == on) return;
     _horn = on;
     _send(Cmd.horn(on));
-    _notify();
-  }
-
-  void toggleManual() {
-    _manual = !_manual;
-    _send(Cmd.mode(manual: _manual));
-    _pushMovement();
-  }
-
-  void runTest() {
-    if (!isConnected || _testPhase == TestPhase.running) return;
-    _testClear?.cancel();
-    _testPhase = TestPhase.running;
-    _testDetail = '';
-    _send(Cmd.test);
-    _testTimeout?.cancel();
-    _testTimeout = Timer(const Duration(seconds: 5),
-        () => _finishTest(TestPhase.failed, 'NO RESPONSE'));
-    _notify();
-  }
-
-  void _finishTest(TestPhase phase, String detail) {
-    _testPhase = phase;
-    _testDetail = detail.toUpperCase();
-    _testClear?.cancel();
-    _testClear = Timer(const Duration(seconds: 4), () {
-      _testPhase = TestPhase.idle;
-      _notify();
-    });
     _notify();
   }
 
@@ -323,6 +278,11 @@ class RobotController extends ChangeNotifier {
     _sent = null;
     _send(Cmd.estop);
     _send(Cmd.move(null));
+    // Clearing the E-STOP must never restart auto drive.
+    if (!_manual) {
+      _manual = true;
+      _send(Cmd.mode(manual: true));
+    }
     if (_horn) setHorn(false);
     _notify();
   }
@@ -356,8 +316,6 @@ class RobotController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _testTimeout?.cancel();
-    _testClear?.cancel();
     final old = _link;
     _detach();
     old?.disconnect();

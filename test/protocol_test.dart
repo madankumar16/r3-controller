@@ -77,6 +77,17 @@ void main() {
     }
   });
 
+  test('line, wheel and gas readings are shown but never block driving', () {
+    final msg = parseLine('TEL:BAT=80;LINE=010;AUTO=OFF;RPML=42;RPMR=40;GAS=900;GA=1;HA=1;TEMP=30.6');
+    final t = Telemetry.empty.merge((msg as TelemetryMessage).fields);
+    expect((t.line, t.rpmLeft, t.rpmRight, t.gasMv, t.tempC), ('010', 42, 40, 900, 31));
+    final s = SafetyReport.from(t);
+    expect(s.alerts, ['GAS DETECTED', 'HOTTER THAN ROOM']);
+    expect(Direction.values.every(s.allows), isTrue);
+    expect(t.merge({'GA': '0', 'HA': '0'}).gasAlert, isFalse);
+    expect(Telemetry.empty.hasExtraSensors, isFalse);
+  });
+
   test('unknown sensors do not block', () {
     final s = SafetyReport.from(Telemetry.empty);
     for (final d in Direction.values) {

@@ -6,6 +6,7 @@ import 'package:flutter_blue_classic/flutter_blue_classic.dart' as classic;
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
 import '../robot/fleet.dart';
+import '../robot/hub_link.dart';
 import '../robot/robot_link.dart';
 import '../theme.dart';
 
@@ -202,6 +203,27 @@ class _ConnectDialogState extends State<ConnectDialog> {
     if (mounted) setState(() => _busyId = null);
   }
 
+  /// Asks for the address and code shown in Path Supervisor, then connects.
+  Future<void> _connectHub() async {
+    final entry = await showDialog<({String address, String code})>(
+      context: context,
+      builder: (_) => HubDialog(slotLabel: slot.label, known: otherSlot.lock ?? otherSlot.controller.device),
+    );
+    if (entry == null || !mounted) return;
+    await _stopScans();
+    setState(() {
+      _busyId = 'hub';
+      _error = null;
+    });
+    try {
+      slot.attach(await HubRobotLink.connect(entry.address, entry.code, slot.label));
+      if (_lockAfterConnect) await slot.lockToCurrent();
+    } catch (e) {
+      if (mounted) setState(() => _error = e is StateError ? e.message : '$e');
+    }
+    if (mounted) setState(() => _busyId = null);
+  }
+
   Future<void> _demo() async {
     slot.attach(DemoRobotLink(name: 'DEMO-${slot.label}'));
     if (_lockAfterConnect) await slot.lockToCurrent();
@@ -309,8 +331,10 @@ class _ConnectDialogState extends State<ConnectDialog> {
                       ? Icons.settings_input_antenna
                       : kind == LinkKind.demo
                           ? Icons.smart_toy_outlined
-                          : Icons.bluetooth,
-                  color: connected ? R3Colors.accent : R3Colors.warn,
+                          : kind == LinkKind.hub
+                              ? Icons.wifi
+                              : Icons.bluetooth,
+                  color: connected ? R3Colors.accent : R3Colors.textDim,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -325,6 +349,7 @@ class _ConnectDialogState extends State<ConnectDialog> {
                         '$status  ·  ${switch (kind) {
                           LinkKind.classic => 'Classic Bluetooth',
                           LinkKind.demo => 'Simulated',
+                          LinkKind.hub => 'Wi-Fi via Path Supervisor',
                           _ => 'Bluetooth LE',
                         }}',
                         style: const TextStyle(color: R3Colors.textDim, fontSize: 13),
@@ -401,6 +426,19 @@ class _ConnectDialogState extends State<ConnectDialog> {
           child: ListView(
             shrinkWrap: true,
             children: [
+              const _Section('Wi-Fi'),
+              ListTile(
+                dense: true,
+                enabled: _busyId == null,
+                leading: const Icon(Icons.wifi, color: R3Colors.text),
+                title: const Text('Through Path Supervisor'),
+                subtitle: const Text('When the PC app is connected to the robots'),
+                trailing: _busyId == 'hub'
+                    ? const SizedBox(
+                        width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.chevron_right, color: R3Colors.textDim),
+                onTap: _connectHub,
+              ),
               if (classicSupported) ...[
                 _Section('Classic Bluetooth  ·  HC-05 / HC-06', count: classicList.length),
                 for (final f in classicList) _tile(f),
@@ -465,6 +503,83 @@ class _ConnectDialogState extends State<ConnectDialog> {
       onTap: () => _connect(f),
     );
   }
+}
+
+/// Address and pairing code of the Path Supervisor desktop app.
+class HubDialog extends StatefulWidget {
+  const HubDialog({super.key, required this.slotLabel, this.known});
+
+  final String slotLabel;
+
+  /// The other robot's device. If it uses the hub too, its address is reused.
+  final SavedDevice? known;
+
+  @override
+  State<HubDialog> createState() => _HubDialogState();
+}
+
+class _HubDialogState extends State<HubDialog> {
+  late final TextEditingController _address;
+  late final TextEditingController _code;
+
+  @override
+  void initState() {
+    super.initState();
+    final k = widget.known;
+    final parts = k != null && k.kind == LinkKind.hub ? HubRobotLink.partsOf(k) : null;
+    _address = TextEditingController(text: parts?.address ?? (kIsWeb ? 'localhost' : ''));
+    _code = TextEditingController(text: parts?.code ?? '');
+    _address.addListener(_refresh);
+    _code.addListener(_refresh);
+  }
+
+  void _refresh() => setState(() {});
+
+  bool get _valid =>
+      _address.text.trim().isNotEmpty && RegExp(r'^\d{6}$').hasMatch(_code.text.trim());
+
+  @override
+  void dispose() {
+    _address.dispose();
+    _code.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (_valid) {
+      Navigator.of(context).pop((address: _address.text.trim(), code: _code.text.trim()));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        scrollable: true,
+        title: Text('Robot ${widget.slotLabel} through Path Supervisor'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('On the PC, open Path Supervisor and press Ctrl+Shift+P. '
+                'Enter the address and code shown there.'),
+            TextField(
+              controller: _address,
+              keyboardType: TextInputType.url,
+              autocorrect: false,
+              decoration: const InputDecoration(labelText: 'Address, for example 192.168.1.5'),
+            ),
+            TextField(
+              controller: _code,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              decoration: const InputDecoration(labelText: '6-digit code'),
+              onSubmitted: (_) => _submit(),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+          FilledButton(onPressed: _valid ? _submit : null, child: const Text('Connect')),
+        ],
+      );
 }
 
 class _SlotBadge extends StatelessWidget {

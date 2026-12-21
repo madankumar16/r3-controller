@@ -6,18 +6,19 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_classic/flutter_blue_classic.dart' as classic;
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
+import 'hub_link.dart';
 import 'protocol.dart';
 
 enum LinkState { disconnected, connecting, connected }
 
-enum LinkKind { ble, classic, demo }
+enum LinkKind { ble, classic, demo, hub }
 
 /// Enough to find and reopen a robot later (used by the device lock).
 class SavedDevice {
   const SavedDevice(this.kind, this.id, this.name);
 
   final LinkKind kind;
-  final String id; // BLE remote id, classic MAC address, or demo name
+  final String id; // BLE remote id, classic MAC address, demo name, or hub address|code|slot
   final String name;
 
   bool sameAs(SavedDevice other) => other.kind == kind && other.id == id;
@@ -44,6 +45,7 @@ Future<RobotLink> openSaved(SavedDevice d) async => switch (d.kind) {
       LinkKind.ble => await BleRobotLink.connect(BluetoothDevice.fromId(d.id)),
       LinkKind.classic => await ClassicRobotLink.connect(d.id, d.name),
       LinkKind.demo => DemoRobotLink(name: d.name),
+      LinkKind.hub => await HubRobotLink.reopen(d),
     };
 
 /// A line-based connection to a robot.
@@ -344,6 +346,7 @@ class DemoRobotLink implements RobotLink {
   String _move = 'S';
   int _speed = 60;
   bool _estop = false;
+  bool _auto = false;
   DateTime _lastCmd = DateTime.now();
   double _front = 80, _rear = 61, _battery = 91, _temp = 34;
 
@@ -366,19 +369,22 @@ class DemoRobotLink implements RobotLink {
       _speed = int.tryParse(line.substring(4)) ?? _speed;
     } else if (line == Cmd.estop) {
       _estop = true;
+      _auto = false;
       _move = 'S';
     } else if (line == Cmd.reset) {
       _estop = false;
-    } else if (line == Cmd.test) {
-      Future.delayed(const Duration(milliseconds: 900), () {
-        if (_state.value == LinkState.connected) _lines.add('TEST:PASS');
-      });
+    } else if (line.startsWith('MODE:')) {
+      _auto = line == Cmd.mode(manual: false) && !_estop;
+      _move = 'S';
     }
   }
 
   void _tick() {
     if (DateTime.now().difference(_lastCmd) > const Duration(milliseconds: 500)) {
       _move = 'S'; // deadman
+    } else if (_auto) {
+      _move = 'F';
+      if (_front < 40) _front = 120; // pretend it turned at the wall
     }
     final step = _speed / 100 * 3;
     // Diagonals (FL/FR/BL/BR) move forward/backward more slowly.
@@ -398,7 +404,7 @@ class DemoRobotLink implements RobotLink {
     final tilt = 2 + _rand.nextInt(3);
     _rssi.value = -50 - _rand.nextInt(6);
     _lines.add('TEL:BAT=${_battery.round()};FRONT=${_front.round()};'
-        'REAR=${_rear.round()};IRL=0;IRR=0;TILT=$tilt;TEMP=${_temp.round()}');
+        'REAR=${_rear.round()};IRL=0;IRR=0;TILT=$tilt;TEMP=${_temp.round()};AUTO=${_auto ? 'RUN' : 'OFF'}');
   }
 
   @override
