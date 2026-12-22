@@ -9,7 +9,7 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <!--
-  R3 Controller: manual override remote for InspBot-A and InspBot-B (Web Bluetooth).
+  R3 Controller: manual override remote for InspBot-A and Bravo (Web Bluetooth).
   Path Supervisor on the laptop stays the master for automatic jobs. This app drives a
   robot only while that robot itself reports mode MANUAL.
 
@@ -127,7 +127,8 @@
 const SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
 const RX = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';   // app -> robot
 const TX = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';   // robot -> app
-const NAMES = { A: 'InspBot-A', B: 'InspBot-B' };
+const NAMES = { A: 'InspBot-A', B: 'Bravo' };
+const OLD_NAMES = { A: [], B: ['InspBot-B'] };   // older firmware, still accepted
 const DRIVE_MS = 100;       // DRIVE repeat while the joystick is held
 const STALE_MS = 3500;      // robots report every second; older than this = not reporting
 const REPLY_MS = 4000;      // how long a mode change may take to show up
@@ -265,7 +266,7 @@ async function connect(r) {
   try {
     r.connecting = true; draw();
     if (!r.device) {
-      r.device = await navigator.bluetooth.requestDevice({ filters: [{ name: NAMES[r.id] }], optionalServices: [SERVICE] });
+      r.device = await navigator.bluetooth.requestDevice({ filters: [NAMES[r.id], ...OLD_NAMES[r.id]].map((name) => ({ name })), optionalServices: [SERVICE] });
       const device = r.device;
       device.addEventListener('gattserverdisconnected', () => { if (r.device === device && r.link) closeLink(r, true); });
     }

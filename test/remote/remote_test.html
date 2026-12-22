@@ -29,14 +29,14 @@ f.onload = async () => {
     setInterval(() => { if (dev.gatt.connected && !b.quiet) b.say(b.s); }, 300);
   }
   const asked = [];
-  Object.defineProperty(w.navigator, 'bluetooth', { configurable: true, value: { requestDevice: async (o) => { asked.push(o.filters[0].name); return bots[o.filters[0].name.slice(-1)].dev; } } });
+  Object.defineProperty(w.navigator, 'bluetooth', { configurable: true, value: { requestDevice: async (o) => { asked.push(o.filters[0].name); return bots[o.filters[0].name === 'Bravo' ? 'B' : 'A'].dev; } } });
   const ptr = (el, type, x = 0, y = 0) => { const r = el.getBoundingClientRect();
     el.dispatchEvent(new w.PointerEvent(type, { pointerId: 1, button: 0, bubbles: true, cancelable: true, clientX: r.left + r.width / 2 + x, clientY: r.top + r.height / 2 + y })); };
   const joy = $('joy'), A = bots.A, B = bots.B, clear = () => { A.sent.length = A.at.length = B.sent.length = 0; };
   const count = (b, t) => b.sent.filter((s) => s.startsWith(t)).length;
 
   $('conA').click(); $('conB').click(); await wait(500);
-  check('connects to InspBot-A and InspBot-B', asked.join() === 'InspBot-A,InspBot-B' && $('linkA').textContent === 'Connected' && $('linkB').textContent === 'Connected', asked);
+  check('connects to InspBot-A and Bravo', asked.join() === 'InspBot-A,Bravo' && $('linkA').textContent === 'Connected' && $('linkB').textContent === 'Connected', asked);
   check('battery is shown', $('batA').textContent === 'Battery 70%', $('batA').textContent);
   clear(); ptr(joy, 'pointerdown', 0, -200); await wait(250); ptr(joy, 'pointerup');
   check('AUTO: joystick disabled, nothing sent', joy.classList.contains('off') && !A.sent.length, A.sent);

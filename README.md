@@ -26,7 +26,7 @@ Needs Android 7.0 or newer. Older versions are on the [Releases page](https://gi
 
 Open **https://madankumar16.github.io/r3-controller/** in Chrome or Edge. Bluetooth works there too, through the browser's Web Bluetooth. To install it as a desktop app, open the **⋮** menu and choose **Install R3 Controller**.
 
-### 🛑 Manual override remote (InspBot-A and InspBot-B)
+### 🛑 Manual override remote (InspBot-A and Bravo)
 
 Open **https://madankumar16.github.io/r3-controller/remote/** in Chrome on an Android phone or a laptop, or scan this code:
 
@@ -38,7 +38,7 @@ To add it to the phone's home screen, open the **⋮** menu and choose **Add to 
 
 - The joystick works only while the selected robot reports `MANUAL`. **EMERGENCY STOP** goes to every connected robot.
 - **EXPORT CSV** saves the log of emergency stops, mode changes, manual drives and alarms. It is kept on each device separately.
-- The robots need firmware that uses the names `InspBot-A` / `InspBot-B`, answers `MODE`, `DRIVE`, `STOP`, `ESTOP` and `PING`, and stops by itself after 300 ms without `DRIVE`. The sketch in `firmware/` does not do this yet. The remote has only been tested with simulated robots.
+- The robots need firmware that uses the names `InspBot-A` / `Bravo` (the old name `InspBot-B` also works), answers `MODE`, `DRIVE`, `STOP`, `ESTOP` and `PING`, and stops by itself after 300 ms without `DRIVE`. The sketch in `firmware/` does not do this yet. The remote has only been tested with simulated robots.
 - Checks: serve this folder and open `/test/remote/remote_test.html`.
 
 ## Build it yourself
