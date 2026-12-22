@@ -50,7 +50,7 @@ class ControllerScreen extends StatelessWidget {
             height: headerH,
             child: Row(
               children: [
-                DotText('R3 CONTROL', height: headerH * 0.36, color: R3Colors.text),
+                DotText('R3 MPTC', height: headerH * 0.36, color: R3Colors.text),
                 const Spacer(),
                 TargetSelector(fleet: f, height: headerH * 0.9),
                 const Spacer(),
