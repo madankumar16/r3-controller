@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "R3 Controller Remote",
-  "short_name": "R3 Remote",
+  "name": "R3 MPTC Remote",
+  "short_name": "MPTC Remote",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -1,6 +1,6 @@
 {
-    "name": "R3 Controller",
-    "short_name": "R3 Controller",
+    "name": "R3 MPTC",
+    "short_name": "R3 MPTC",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#FFFFFF",

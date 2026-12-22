@@ -26232,7 +26232,7 @@ s=10
 break
 case 11:s=13
 return A.B(m.bH(),$async$p0)
-case 13:l=A.aE("Path Supervisor was not found at "+a+". Check that it is open on the PC and that both are on the same Wi-Fi.")
+case 13:l=A.aE("Path Traffic Controller was not found at "+a+". Check that it is open on the PC and that both are on the same Wi-Fi.")
 throw A.i(l)
 case 10:s=6
 break
@@ -87488,7 +87488,7 @@ A.U6.prototype={
 l(){this.a.c.l()
 this.aI()},
 K(a){var s=A.uX(B.af,B.CY,B.l,!0)
-return new A.zP(new A.Jd(this.a.c,null),"R3 Controller",s,!1,null)}}
+return new A.zP(new A.Jd(this.a.c,null),"R3 MPTC",s,!1,null)}}
 A.ru.prototype={
 F(){return"BannerLevel."+this.b}}
 A.Bc.prototype={
@@ -87855,13 +87855,13 @@ r.y=A.bB(B.nS,r.gQf())
 q=r.w
 if((q.a.a&30)!==0){if(!B.d.b9(a,"HUB:"))r.r.C(0,a)}else if(B.d.b9(a,"OK:")){r.z=a.length>3?B.d.bY(a,3):"Robot "+r.d
 r.e.sp(B.a0)
-q.eS()}else if(B.d.b9(a,"ERR:")){switch(B.d.bY(a,4)){case"CODE":s="Wrong code. Press Ctrl+Shift+P in Path Supervisor to see it."
+q.eS()}else if(B.d.b9(a,"ERR:")){switch(B.d.bY(a,4)){case"CODE":s="Wrong code. Press Ctrl+Shift+P in Path Traffic Controller to see it."
 break
 case"WAIT":s="Too many wrong codes. Wait a minute and try again."
 break
-case"NOROBOT":s="Path Supervisor is not connected to Robot "+r.d+" yet."
+case"NOROBOT":s="Path Traffic Controller is not connected to Robot "+r.d+" yet."
 break
-default:s="Path Supervisor refused the connection."
+default:s="Path Traffic Controller refused the connection."
 break}q.hq(new A.e_(s))}},
 Qg(){var s=this.y
 if(s!=null)s.am()
@@ -88379,7 +88379,7 @@ p.aI()},
 K(a){var s=this,r=null,q=A.bx(a,B.fy,t.w).w,p=s.x,o=A.hG(22),n=s.a.d.a.b,m=t.p
 n=A.b([new A.VQ(n.toUpperCase(),r),B.zQ,A.dp(A.eg("Robot "+n.toUpperCase(),r,r,r,B.UY,r,r),1)],m)
 if(s.gMS()&&p)n.push(B.N4)
-else if(s.gMS())n.push(new A.Cn(!0,s.gahf(),r,r,r,r,B.A,r,!1,r,!0,r,new A.Wr(B.WH,B.Go,r,r,r),r))
+else if(s.gMS())n.push(new A.Cn(!0,s.gahf(),r,r,r,r,B.A,r,!1,r,!0,r,new A.Wr(B.WI,B.Go,r,r,r),r))
 n.push(A.aAU(r,r,B.Gm,r,r,new A.akL(a),r,r,r))
 n=A.b([A.cT(n,B.R,B.C,B.a9,0),B.Rb],m)
 if(s.a.d.b.ge9()===B.a0||s.a.d.d!=null)n.push(s.a7z())
@@ -88409,7 +88409,7 @@ switch(r){case B.hy:n="Classic Bluetooth"
 break
 case B.hz:n="Simulated"
 break
-case B.eN:n="Wi-Fi via Path Supervisor"
+case B.eN:n="Wi-Fi via Path Traffic Controller"
 break
 default:n="Bluetooth LE"
 break}m=t.p
@@ -88423,8 +88423,8 @@ p=l.a.d
 o=p.d==null
 if(!o)n=A.aBS(B.Gh,B.Wy,p.gauF())
 else{n=i?p.garg():k
-n=new A.yG(!0,n,k,k,k,k,B.A,k,!1,k,!0,k,new A.RK(B.WF,B.Gi,k,k,k),k)}n=A.dp(n,1)
-h.push(A.cT(A.b([n,B.zQ,A.dp(A.aBS(B.Gk,B.Wz,!o||!i?k:p.ganF()),1)],m),B.R,B.C,B.a9,0))
+n=new A.yG(!0,n,k,k,k,k,B.A,k,!1,k,!0,k,new A.RK(B.WG,B.Gi,k,k,k),k)}n=A.dp(n,1)
+h.push(A.cT(A.b([n,B.zQ,A.dp(A.aBS(B.Gk,B.WA,!o||!i?k:p.ganF()),1)],m),B.R,B.C,B.a9,0))
 return new A.bL(B.Fe,A.fg(h,B.b6,B.C,B.a9),k)},
 agc(){var s,r,q,p,o=this,n=null,m=o.f,l=A.j(m).h("aX<2>"),k=A.Y(new A.aX(m,l),l.h("x.E"))
 B.c.eK(k,new A.akF())
@@ -88436,18 +88436,18 @@ else{s=o.r
 s=s!==B.mu&&s!==B.j2
 if(s)l.push(new A.vO("Bluetooth is off.",n,n))}s=o.Q
 r=s==="hub"?B.lE:B.ow
-r=A.b([B.ZJ,A.a7c(!1,n,!0,n,s==null,n,n,n,!0,n,B.Gn,n,n,n,n,o.ga7c(),!1,n,n,n,n,B.WB,n,B.WI,r,n)],m)
+r=A.b([B.ZJ,A.a7c(!1,n,!0,n,s==null,n,n,n,!0,n,B.Gn,n,n,n,n,o.ga7c(),!1,n,n,n,n,B.WC,n,B.Wz,r,n)],m)
 if(o.w){m=A.b([new A.w6("Bluetooth LE",o.e.length,n)],m)
 for(s=o.e,q=s.length,p=0;p<s.length;s.length===q||(0,A.q)(s),++p)m.push(o.aiT(s[p]))
 if(o.e.length===0&&!o.x)m.push(new A.vO("Tap Scan and pick the robot in the browser's Bluetooth list.",n,n))
 B.c.N(r,m)}r.push(new A.w6("Try without hardware",n,n))
 m=A.eg("Demo robot "+o.a.d.a.b.toUpperCase(),n,n,n,n,n,n)
-r.push(A.a7c(!1,n,!0,n,!0,n,n,n,!0,n,B.Gg,n,n,n,n,o.Q==null?o.ga7I():n,!1,n,n,n,n,B.WG,n,m,n,n))
+r.push(A.a7c(!1,n,!0,n,!0,n,n,n,!0,n,B.Gg,n,n,n,n,o.Q==null?o.ga7I():n,!1,n,n,n,n,B.WH,n,m,n,n))
 m=A.ax([null,0],t.LO,t.S)
 s=r.length
 l.push(new A.it(1,B.cX,new A.Lw(new A.afX(!0,!0,!0,r,m),n,B.aI,!1,n,n,B.B0,!0,n,n,s,B.au,n,n,B.ah,B.aE,n),n))
 l.push(B.EM)
-l.push(new A.Ow(o.z,new A.akG(o),B.WE,B.WD,B.Gl,!0,n))
+l.push(new A.Ow(o.z,new A.akG(o),B.WF,B.WE,B.Gl,!0,n))
 return A.fg(l,B.b6,B.C,B.aw)},
 aiT(a){var s,r,q,p,o,n,m,l=this,k=null,j=l.gvx().b.a,i=j==null?k:j.glX()
 if(i==null)i=l.gvx().d
@@ -88612,15 +88612,15 @@ r=B.d.dZ(r.a.a)
 q=p.e
 q===$&&A.a()
 s.Jy(new A.Uj(r,B.d.dZ(q.a.a)))}},
-K(a){var s,r,q=this,p=null,o=A.eg("Robot "+q.a.c+" through Path Supervisor",p,p,p,p,p,p),n=q.d
+K(a){var s,r,q=this,p=null,o=A.eg("Robot "+q.a.c+" through Path Traffic Controller",p,p,p,p,p,p),n=q.d
 n===$&&A.a()
 n=A.aD1(!1,n,B.Gr,B.Ac,p,p)
 s=q.e
 s===$&&A.a()
 r=t.p
-s=A.fg(A.b([B.Ww,n,A.aD1(p,s,B.Gs,B.Sc,6,new A.amI(q))],r),B.R,B.C,B.aw)
-n=A.awU(B.WC,new A.amJ(a),p)
-return new A.I_(o,s,A.b([n,new A.yG(!1,q.gTW()?q.gaiv():p,p,p,p,p,B.A,p,!1,p,!0,p,B.Wx,p)],r),!0,p)}}
+s=A.fg(A.b([B.Wx,n,A.aD1(p,s,B.Gs,B.Sc,6,new A.amI(q))],r),B.R,B.C,B.aw)
+n=A.awU(B.WD,new A.amJ(a),p)
+return new A.I_(o,s,A.b([n,new A.yG(!1,q.gTW()?q.gaiv():p,p,p,p,p,B.A,p,!1,p,!0,p,B.Ww,p)],r),!0,p)}}
 A.amH.prototype={
 $0(){},
 $S:0}
@@ -95269,8 +95269,8 @@ B.Rk=new A.jJ(3,"hide")
 B.a_b=new A.jJ(4,"remove")
 B.Rl=new A.jJ(5,"timeout")
 B.Rm=new A.uE(null,null,null,null,null,null,null,null,null,null,null,null,null,null)
-B.WA=new A.es("Hold for 1 second to clear the E-STOP (both robots).",null,null,null,null,null,null,null,null)
-B.Rn=new A.qo(B.WA,null,null,null,null,null,null,null,null,null,null,null,null,B.eF,!1,null,null,null,B.ah,null)
+B.WB=new A.es("Hold for 1 second to clear the E-STOP (both robots).",null,null,null,null,null,null,null,null)
+B.Rn=new A.qo(B.WB,null,null,null,null,null,null,null,null,null,null,null,null,B.eF,!1,null,null,null,B.ah,null)
 B.zS=new A.C0(0,"permissive")
 B.Ro=new A.C0(1,"normal")
 B.Rp=new A.C0(2,"forced")
@@ -95646,18 +95646,18 @@ B.V4=new A.l(!0,B.Q,null,".AppleSystemUIFont",null,null,null,null,null,null,null
 B.Vq=new A.l(!0,B.m,null,".AppleSystemUIFont",null,null,null,null,null,null,null,null,null,null,null,null,null,B.i,null,null,null,"blackRedwoodCity labelMedium",null,null,null,null)
 B.Sy=new A.l(!0,B.m,null,".AppleSystemUIFont",null,null,null,null,null,null,null,null,null,null,null,null,null,B.i,null,null,null,"blackRedwoodCity labelSmall",null,null,null,null)
 B.Wv=new A.dK(B.Ui,B.Tg,B.Uj,B.UK,B.SX,B.T4,B.Tz,B.UF,B.TL,B.V7,B.Sr,B.SJ,B.V4,B.Vq,B.Sy)
-B.Ww=new A.es("On the PC, open Path Supervisor and press Ctrl+Shift+P. Enter the address and code shown there.",null,null,null,null,null,null,null,null)
-B.Wx=new A.es("Connect",null,null,null,null,null,null,null,null)
+B.Ww=new A.es("Connect",null,null,null,null,null,null,null,null)
+B.Wx=new A.es("On the PC, open Path Traffic Controller and press Ctrl+Shift+P. Enter the address and code shown there.",null,null,null,null,null,null,null,null)
 B.Wy=new A.es("Unlock",null,null,null,null,null,null,null,null)
-B.Wz=new A.es("Disconnect",null,null,null,null,null,null,null,null)
-B.WB=new A.es("When the PC app is connected to the robots",null,null,null,null,null,null,null,null)
-B.WC=new A.es("Cancel",null,null,null,null,null,null,null,null)
-B.WD=new A.es("Reconnects automatically until unlocked",null,null,null,null,null,null,null,null)
-B.WE=new A.es("Lock to the robot I connect",null,null,null,null,null,null,null,null)
-B.WF=new A.es("Lock to this robot",null,null,null,null,null,null,null,null)
-B.WG=new A.es("Simulated robot",null,null,null,null,null,null,null,null)
-B.WH=new A.es("Scan",null,null,null,null,null,null,null,null)
-B.WI=new A.es("Through Path Supervisor",null,null,null,null,null,null,null,null)
+B.Wz=new A.es("Through Path Traffic Controller",null,null,null,null,null,null,null,null)
+B.WA=new A.es("Disconnect",null,null,null,null,null,null,null,null)
+B.WC=new A.es("When the PC app is connected to the robots",null,null,null,null,null,null,null,null)
+B.WD=new A.es("Cancel",null,null,null,null,null,null,null,null)
+B.WE=new A.es("Reconnects automatically until unlocked",null,null,null,null,null,null,null,null)
+B.WF=new A.es("Lock to the robot I connect",null,null,null,null,null,null,null,null)
+B.WG=new A.es("Lock to this robot",null,null,null,null,null,null,null,null)
+B.WH=new A.es("Simulated robot",null,null,null,null,null,null,null,null)
+B.WI=new A.es("Scan",null,null,null,null,null,null,null,null)
 B.a_d=new A.ahA(0,"system")
 B.MA=new A.h(0.056,0.024)
 B.MP=new A.h(0.108,0.3085)

@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
-<title>R3 Controller</title>
+<title>R3 MPTC Remote</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <!--
-  R3 Controller: manual override remote for Alpha and Bravo (Web Bluetooth).
+  R3 MPTC Remote: manual override remote for Alpha and Bravo (Web Bluetooth).
   Path Traffic Controller on the laptop stays the master for automatic jobs. This app drives a
   robot only while that robot itself reports mode MANUAL.
 
@@ -93,7 +93,7 @@
 <body>
 <div id="app">
   <div id="main">
-    <header><h1>R3 CONTROLLER</h1><div><button id="export">EXPORT CSV</button><button id="demo" aria-pressed="false">DEMO</button></div></header>
+    <header><h1>R3 MPTC REMOTE</h1><div><button id="export">EXPORT CSV</button><button id="demo" aria-pressed="false">DEMO</button></div></header>
     <section id="robots" aria-label="Robots">
       <div class="robot" id="rA"><button class="pick" id="pickA"><b>A</b><span id="linkA"></span><span id="batA"></span></button><button class="link" id="conA">Connect</button></div>
       <div class="robot" id="rB"><button class="pick" id="pickB"><b>B</b><span id="linkB"></span><span id="batB"></span></button><button class="link" id="conB">Connect</button></div>
