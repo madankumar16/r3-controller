@@ -1,4 +1,4 @@
-# IEEE paper: R3 Controller
+# IEEE paper: R3 MPTC
 
 **A Safety-Layered, Cross-Platform Bluetooth Low Energy Teleoperation Interface for a Low-Cost Inspection Robot**
 

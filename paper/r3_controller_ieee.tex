@@ -73,7 +73,7 @@ email@institution.edu}}
 Small wheeled inspection robots are commonly driven by an operator holding a
 smartphone, yet many low-cost controller apps treat safety as an afterthought:
 a lost wireless link can leave the motors running, and sensor data is shown as
-raw text that is hard to read at a glance. This paper presents R3 Controller,
+raw text that is hard to read at a glance. This paper presents R3 MPTC,
 an open-source teleoperation interface for a Bluetooth Low Energy (BLE)
 inspection robot, built from a single Flutter code base that runs as an
 Android application and, through Web Bluetooth, as an installable desktop web
@@ -126,7 +126,7 @@ with emergency-stop functions whose behaviour is standardised in ISO~13850
 \cite{iso13850}, and with fallback behaviour on loss of communication
 \cite{calvo2021reliable,noh2026commstate,chandra2026avd}.
 
-This paper describes the design and evaluation of \emph{R3 Controller}, a
+This paper describes the design and evaluation of \emph{R3 MPTC}, a
 teleoperation interface for a small inspection robot. Its contributions are:
 \begin{itemize}
   \item A compact, human-readable BLE command/telemetry protocol that works on
@@ -240,7 +240,7 @@ evaluated for sensor-driven apps and UI performance in
   \draw[arr] (fw) -- (il);
   \draw[arr] (fw) -- (mot);
 \end{tikzpicture}
-\caption{Architecture of R3 Controller. Safety is enforced on both sides of
+\caption{Architecture of R3 MPTC. Safety is enforced on both sides of
 the BLE link.}
 \label{fig:arch}
 \end{figure}
@@ -409,7 +409,7 @@ control buttons with a red E-STOP on the right.
   \node[text=white, font=\tiny\bfseries] at (72.5,6.75) {E-STOP};
 \end{tikzpicture}%
 }
-\caption{The R3 Controller interface (landscape phone, demo robot connected).
+\caption{The R3 MPTC interface (landscape phone, demo robot connected).
 Left: spring-return joystick. Centre: instrument display with Bluetooth and
 battery status, seven-segment speed, proximity arcs, tilt and temperature
 gauges, and a status ticker. Right: controls and E-STOP.}
@@ -546,7 +546,7 @@ Web Bluetooth is not available in every browser.
 
 % ===========================================================================
 \section{Conclusion}
-R3 Controller shows that a low-cost smartphone teleoperation interface can
+R3 MPTC shows that a low-cost smartphone teleoperation interface can
 treat safety as a first-class design goal without extra hardware: a
 heartbeat/deadman pair, interlocks on both ends of the link and an
 ISO~13850-style latching E-STOP make loss of the phone or the link fail safe,
