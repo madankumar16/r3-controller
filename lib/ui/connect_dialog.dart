@@ -203,7 +203,7 @@ class _ConnectDialogState extends State<ConnectDialog> {
     if (mounted) setState(() => _busyId = null);
   }
 
-  /// Asks for the address and code shown in Path Supervisor, then connects.
+  /// Asks for the address and code shown in Path Traffic Controller, then connects.
   Future<void> _connectHub() async {
     final entry = await showDialog<({String address, String code})>(
       context: context,
@@ -349,7 +349,7 @@ class _ConnectDialogState extends State<ConnectDialog> {
                         '$status  ·  ${switch (kind) {
                           LinkKind.classic => 'Classic Bluetooth',
                           LinkKind.demo => 'Simulated',
-                          LinkKind.hub => 'Wi-Fi via Path Supervisor',
+                          LinkKind.hub => 'Wi-Fi via Path Traffic Controller',
                           _ => 'Bluetooth LE',
                         }}',
                         style: const TextStyle(color: R3Colors.textDim, fontSize: 13),
@@ -431,7 +431,7 @@ class _ConnectDialogState extends State<ConnectDialog> {
                 dense: true,
                 enabled: _busyId == null,
                 leading: const Icon(Icons.wifi, color: R3Colors.text),
-                title: const Text('Through Path Supervisor'),
+                title: const Text('Through Path Traffic Controller'),
                 subtitle: const Text('When the PC app is connected to the robots'),
                 trailing: _busyId == 'hub'
                     ? const SizedBox(
@@ -505,7 +505,7 @@ class _ConnectDialogState extends State<ConnectDialog> {
   }
 }
 
-/// Address and pairing code of the Path Supervisor desktop app.
+/// Address and pairing code of the Path Traffic Controller desktop app.
 class HubDialog extends StatefulWidget {
   const HubDialog({super.key, required this.slotLabel, this.known});
 
@@ -554,11 +554,11 @@ class _HubDialogState extends State<HubDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
         scrollable: true,
-        title: Text('Robot ${widget.slotLabel} through Path Supervisor'),
+        title: Text('Robot ${widget.slotLabel} through Path Traffic Controller'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('On the PC, open Path Supervisor and press Ctrl+Shift+P. '
+            const Text('On the PC, open Path Traffic Controller and press Ctrl+Shift+P. '
                 'Enter the address and code shown there.'),
             TextField(
               controller: _address,

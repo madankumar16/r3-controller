@@ -36,7 +36,7 @@ f.onload = async () => {
   const count = (b, t) => b.sent.filter((s) => s.startsWith(t)).length;
 
   $('conA').click(); $('conB').click(); await wait(500);
-  check('connects to InspBot-A and Bravo', asked.join() === 'InspBot-A,Bravo' && $('linkA').textContent === 'Connected' && $('linkB').textContent === 'Connected', asked);
+  check('connects to Alpha and Bravo', asked.join() === 'Alpha,Bravo' && $('linkA').textContent === 'Connected' && $('linkB').textContent === 'Connected', asked);
   check('battery is shown', $('batA').textContent === 'Battery 70%', $('batA').textContent);
   clear(); ptr(joy, 'pointerdown', 0, -200); await wait(250); ptr(joy, 'pointerup');
   check('AUTO: joystick disabled, nothing sent', joy.classList.contains('off') && !A.sent.length, A.sent);

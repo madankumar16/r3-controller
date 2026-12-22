@@ -5,10 +5,10 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'robot_link.dart';
 
-/// Drives a robot through the Path Supervisor desktop app over Wi-Fi.
+/// Drives a robot through the Path Traffic Controller desktop app over Wi-Fi.
 ///
-/// A robot accepts one Bluetooth connection only. When Path Supervisor holds
-/// it, this link goes: R3 --Wi-Fi--> Path Supervisor --Bluetooth--> robot. The
+/// A robot accepts one Bluetooth connection only. When Path Traffic Controller holds
+/// it, this link goes: R3 --Wi-Fi--> Path Traffic Controller --Bluetooth--> robot. The
 /// lines are the same ones as over Bluetooth (see protocol.dart).
 ///
 /// First message: `HELLO:<6-digit code>:<A|B>`, answered by `OK:<robot name>`
@@ -37,7 +37,7 @@ class HubRobotLink implements RobotLink {
       rethrow;
     } catch (_) {
       await link.disconnect();
-      throw StateError('Path Supervisor was not found at $address. Check that it is '
+      throw StateError('Path Traffic Controller was not found at $address. Check that it is '
           'open on the PC and that both are on the same Wi-Fi.');
     }
   }
@@ -106,10 +106,10 @@ class HubRobotLink implements RobotLink {
       _accepted.complete();
     } else if (line.startsWith('ERR:')) {
       _accepted.completeError(StateError(switch (line.substring(4)) {
-        'CODE' => 'Wrong code. Press Ctrl+Shift+P in Path Supervisor to see it.',
+        'CODE' => 'Wrong code. Press Ctrl+Shift+P in Path Traffic Controller to see it.',
         'WAIT' => 'Too many wrong codes. Wait a minute and try again.',
-        'NOROBOT' => 'Path Supervisor is not connected to Robot $slot yet.',
-        _ => 'Path Supervisor refused the connection.',
+        'NOROBOT' => 'Path Traffic Controller is not connected to Robot $slot yet.',
+        _ => 'Path Traffic Controller refused the connection.',
       }));
     }
   }

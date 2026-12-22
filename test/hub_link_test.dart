@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:r3_controller/robot/hub_link.dart';
 import 'package:r3_controller/robot/robot_link.dart';
 
-/// A small stand-in for the hub in Path Supervisor (desktop/hub-server.js).
+/// A small stand-in for the hub in Path Traffic Controller (desktop/hub-server.js).
 Future<(HttpServer, List<String>)> fakeHub({String answer = 'OK:Vistar1-R3'}) async {
   final got = <String>[];
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);

@@ -1,5 +1,5 @@
 // Keeps the app working offline: answer from the cache, refresh it in the background.
-const CACHE = 'r3-remote-v3';
+const CACHE = 'r3-remote-v4';
 const FILES = ['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));

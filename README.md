@@ -26,7 +26,7 @@ Needs Android 7.0 or newer. Older versions are on the [Releases page](https://gi
 
 Open **https://madankumar16.github.io/r3-controller/** in Chrome or Edge. Bluetooth works there too, through the browser's Web Bluetooth. To install it as a desktop app, open the **⋮** menu and choose **Install R3 Controller**.
 
-### 🛑 Manual override remote (InspBot-A and Bravo)
+### 🛑 Manual override remote (Alpha and Bravo)
 
 Open **https://madankumar16.github.io/r3-controller/remote/** in Chrome on an Android phone or a laptop, or scan this code:
 
@@ -38,7 +38,7 @@ To add it to the phone's home screen, open the **⋮** menu and choose **Add to 
 
 - The joystick works only while the selected robot reports `MANUAL`. **EMERGENCY STOP** goes to every connected robot.
 - **EXPORT CSV** saves the log of emergency stops, mode changes, manual drives and alarms. It is kept on each device separately.
-- The robots need firmware that uses the names `InspBot-A` / `Bravo` (the old name `InspBot-B` also works), answers `MODE`, `DRIVE`, `STOP`, `ESTOP` and `PING`, and stops by itself after 300 ms without `DRIVE`. The sketch in `firmware/` does not do this yet. The remote has only been tested with simulated robots.
+- The robots need firmware that uses the names `Alpha` / `Bravo` (the old names `InspBot-A` and `InspBot-B` also work), answers `MODE`, `DRIVE`, `STOP`, `ESTOP` and `PING`, and stops by itself after 300 ms without `DRIVE`. The sketch in `firmware/` does not do this yet. The remote has only been tested with simulated robots.
 - Checks: serve this folder and open `/test/remote/remote_test.html`.
 
 ## Build it yourself
@@ -113,14 +113,14 @@ The app and robot exchange ASCII lines ending in `\n`. The full list is in [lib/
 
 While connected, the app sends a `MOVE` or `PING` every 150 ms. **The robot must stop if it hears nothing for 500 ms.** This deadman rule is what stops the robot if the phone drops the link.
 
-## With Path Supervisor (Wi-Fi)
+## With Path Traffic Controller, PTC (Wi-Fi)
 
-A robot accepts one Bluetooth connection at a time. When the [Path Supervisor](https://github.com/madankumar16/path-supervisor) desktop app is connected to the robots, drive them through it instead:
+A robot accepts one Bluetooth connection at a time. When the [Path Traffic Controller](https://github.com/madankumar16/path-supervisor) desktop app is connected to the robots, drive them through it instead:
 
-1. On the PC, open Path Supervisor and press **Ctrl+Shift+P**. It shows an address and a 6-digit code.
-2. In R3, tap **Connect**, choose **Through Path Supervisor**, and enter both. The phone and the PC must be on the same Wi-Fi.
+1. On the PC, open Path Traffic Controller and press **Ctrl+Shift+P**. It shows an address and a 6-digit code.
+2. In R3, tap **Connect**, choose **Through Path Traffic Controller**, and enter both. The phone and the PC must be on the same Wi-Fi.
 
-Moving the joystick takes over from a route that Path Supervisor is driving, and E-STOP stops it. In a browser this works only on the same PC, with the address `localhost`. The code is in [lib/robot/hub_link.dart](lib/robot/hub_link.dart).
+Moving the joystick takes over from a route that Path Traffic Controller is driving, and E-STOP stops it. In a browser this works only on the same PC, with the address `localhost`. The code is in [lib/robot/hub_link.dart](lib/robot/hub_link.dart).
 
 ## Robot firmware
 
