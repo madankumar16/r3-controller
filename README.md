@@ -1,10 +1,10 @@
 <img src="docs/logo.png" alt="R3 logo" width="96">
 
-# R3 Controller
+# R3 MPTC
 
 A landscape joystick app for the "Inspection Robot · R3". It drives the robot over Bluetooth LE, using either an ESP32 (Nordic UART Service) or an HM-10/HM-19 (`FFE0`/`FFE1`).
 
-![R3 Controller](docs/screenshot.jpg)
+![R3 MPTC](docs/screenshot.jpg)
 
 ## Download
 
@@ -18,15 +18,15 @@ Or scan this code with your phone's camera:
 
 1. Open the link on your phone. The APK downloads straight away.
 2. Open the downloaded file. If Android asks, allow your browser to **install unknown apps**.
-3. Open **R3 Controller**, tap **CONNECT**, and pick your robot. Choose **Demo robot** to try it without hardware.
+3. Open **R3 MPTC**, tap **CONNECT**, and pick your robot. Choose **Demo robot** to try it without hardware.
 
 Needs Android 7.0 or newer. Older versions are on the [Releases page](https://github.com/madankumar16/r3-controller/releases).
 
 ### 💻 Desktop or any browser
 
-Open **https://madankumar16.github.io/r3-controller/** in Chrome or Edge. Bluetooth works there too, through the browser's Web Bluetooth. To install it as a desktop app, open the **⋮** menu and choose **Install R3 Controller**.
+Open **https://madankumar16.github.io/r3-controller/** in Chrome or Edge. Bluetooth works there too, through the browser's Web Bluetooth. To install it as a desktop app, open the **⋮** menu and choose **Install R3 MPTC**.
 
-### 🛑 Manual override remote (Alpha and Bravo)
+### 🛑 R3 MPTC Remote: manual override (Alpha and Bravo)
 
 Open **https://madankumar16.github.io/r3-controller/remote/** in Chrome on an Android phone or a laptop, or scan this code:
 

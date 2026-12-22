@@ -112,9 +112,10 @@ f.onload = async () => {
   A.quiet = false; $('conA').click(); await wait(500); A.say({ ...A.s, job: '=1,"x"', mode: 'AUTO', st: 'GOING' }); A.say({ id: 'A', ev: 'ESTOP' }); await wait(50);
   check('log: ESTOP pressed elsewhere', rows('ESTOP').at(-1).detail === 'reported by robot' && rows('ESTOP').at(-1).job === '=1,"x"', rows('ESTOP').at(-1));
   let blob, name; w.URL.createObjectURL = (b) => (blob = b, 'blob:test'); w.HTMLAnchorElement.prototype.click = function () { name = this.download; };
+  const logged = JSON.parse(w.localStorage.getItem('r3.log')).length;   // now: the robots keep reporting while the file is read
   $('export').click(); const text = await blob.text(), lines = text.trim().split('\r\n');
   check('Export CSV: header, every row, safe cells', /^r3-log-[\d-]+\.csv$/.test(name) && lines[0] === 'timestamp,robot,event,detail,battery_pct,job,start,end,duration_s,demo'
-    && lines.length === 1 + JSON.parse(w.localStorage.getItem('r3.log')).length && text.includes(`"'=1,""x"""`) && /DRIVE,joystick held,70,M3,\d{4}-.*,1\.\d,no/.test(text), [name, lines.slice(-3)]);
+    && lines.length === 1 + logged && text.includes(`"'=1,""x"""`) && /DRIVE,joystick held,70,M3,\d{4}-.*,1\.\d,no/.test(text), [name, lines.slice(-3)]);
   w.localStorage.removeItem('r3.limits');
   if (oldLog) w.localStorage.setItem('r3.log', oldLog); else w.localStorage.removeItem('r3.log');
   const bad = out.filter((l) => l.startsWith('FAIL')).length;

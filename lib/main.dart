@@ -37,7 +37,7 @@ class _R3AppState extends State<R3App> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'R3 Controller',
+      title: 'R3 MPTC',
       debugShowCheckedModeBanner: false,
       theme: buildR3Theme(),
       home: ControllerScreen(fleet: widget.fleet),
